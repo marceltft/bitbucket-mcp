@@ -152,7 +152,7 @@ export class BranchTools extends BaseTool {
         const response = await this.client.getBranches(workspaceSlug, repoSlug);
         return this.createSuccessResponse(response.values);
       } catch (error) {
-        return this.createErrorResponse(error, arguments.callee.name);
+        return this.createErrorResponse(error, 'list_branches');
       }
     });
 
@@ -178,7 +178,7 @@ export class BranchTools extends BaseTool {
         const branch = await this.client.getBranch(workspaceSlug, repoSlug, branchName);
         return this.createSuccessResponse(branch);
       } catch (error) {
-        return this.createErrorResponse(error, arguments.callee.name);
+        return this.createErrorResponse(error, 'get_branch');
       }
     });
 
@@ -219,7 +219,7 @@ export class BranchTools extends BaseTool {
         const branch = await this.client.createBranch(workspaceSlug, repoSlug, payload);
         return this.createSuccessResponse(branch);
       } catch (error) {
-        return this.createErrorResponse(error, arguments.callee.name);
+        return this.createErrorResponse(error, 'create_branch');
       }
     });
 
@@ -247,7 +247,7 @@ export class BranchTools extends BaseTool {
         await this.client.deleteBranch(workspaceSlug, repoSlug, branchName);
         return this.createTextResponse(`Branch ${branchName} deleted successfully`);
       } catch (error) {
-        return this.createErrorResponse(error, arguments.callee.name);
+        return this.createErrorResponse(error, 'delete_branch');
       }
     });
 

@@ -1,17 +1,18 @@
 /**
- * @fileoverview Unified web server for the Bitbucket MCP server.
+ * @fileoverview Modular web server coordinator for the Bitbucket MCP server.
  *
- * This module provides a consolidated Express server that handles multiple
- * web-based features including OAuth callbacks, log viewer interface, and
- * health checks. By unifying these services, we avoid port conflicts and
- * simplify the server architecture.
+ * This module provides a modular Express server that orchestrates multiple
+ * web service modules (OAuth, log viewer, etc.) into a unified web interface.
+ * It handles server lifecycle, middleware coordination, and service registration
+ * while maintaining clean separation of concerns.
  *
  * Features:
- * - OAuth 2.0 callback endpoint handling
- * - Real-time log viewer with WebSocket support
- * - Health and status endpoints
- * - Configurable base paths and routing
- * - Graceful shutdown handling
+ * - Modular service architecture with pluggable modules
+ * - Express server lifecycle management
+ * - WebSocket coordination for real-time features
+ * - Health check aggregation across services
+ * - Configurable routing and middleware
+ * - Graceful shutdown with service cleanup
  *
  * @author Bitbucket MCP Team
  * @version 1.0.0
@@ -19,54 +20,134 @@
 
 import express from 'express';
 import { createServer } from 'http';
-import { WebSocketServer } from 'ws';
-import type { LogTransportManager } from './log-transport.js';
+// @ts-ignore
+import cors from 'cors';
+import type {
+  WebServerConfig,
+  WebServiceModule,
+  HealthProvider,
+  HealthInfo,
+  WebLogger,
+} from './web-interfaces.js';
 import { getLogger } from './logger.js';
 
-export interface WebServerConfig {
-  /** Port for the web server */
-  port: number;
-  /** Whether the server is enabled */
-  enabled: boolean;
-  /** Whether OAuth callback handling is enabled */
-  enableOAuthCallback: boolean;
-  /** Whether log viewer is enabled */
-  enableLogViewer: boolean;
-  /** Base path for the web interface */
-  basePath?: string;
-}
-
-export interface OAuthCallbackHandler {
-  (code: string, state: string, error?: string): Promise<void>;
-}
-
 /**
- * Unified web server for OAuth callbacks and log viewer.
+ * Modular web server coordinator for multiple web services.
  *
- * This server consolidates all HTTP endpoints to avoid port conflicts and
- * provide a single point of web-based interaction with the MCP server.
+ * This server orchestrates multiple web service modules into a unified
+ * Express application. It manages the server lifecycle, coordinates
+ * middleware, and provides a clean interface for service registration.
  */
-export class WebServer {
+export class WebServer implements HealthProvider {
+  public readonly name = 'web-server';
+
   private app: express.Application;
   private server?: any;
-  private wss?: WebSocketServer;
   private config: WebServerConfig;
-  private transportManager?: LogTransportManager;
-  private logger = getLogger();
-  private oauthCallbackHandler?: OAuthCallbackHandler;
+  private logger: WebLogger;
+  private services: Map<string, WebServiceModule> = new Map();
+  private isInitialized = false;
+  private isRunning = false;
 
-  constructor(config: WebServerConfig, transportManager?: LogTransportManager) {
+  constructor(config: WebServerConfig) {
     this.config = config;
-    this.transportManager = transportManager;
+    this.logger = getLogger();
     this.app = express();
-    this.setupRoutes();
   }
 
   /**
-   * Set the OAuth callback handler function.
+   * Initialize the web server and all registered services.
    */
-  setOAuthCallbackHandler(handler: OAuthCallbackHandler): void {
-    this.oauthCallbackHandler = handler;
+  async initialize(): Promise<void> {
+    this.logger.info('Initializing modular web server', {
+      operation: 'web_server_init',
+      enabled: this.config.enabled,
+      serviceCount: this.services.size,
+    });
+
+    if (!this.config.enabled) {
+      this.logger.info('Web server disabled, skipping initialization');
+      return;
+    }
+
+    try {
+      // Setup middleware
+      this.setupMiddleware();
+
+      // Initialize all registered services
+      for (const [name, service] of this.services) {
+        try {
+          if (service.initialize) {
+            await service.initialize();
+          }
+          this.logger.debug(`Service ${name} initialized successfully`);
+        } catch (error) {
+          this.logger.error(`Failed to initialize service ${name}`, error, {
+            operation: 'web_server_service_init_error',
+            service: name,
+          });
+          throw error;
+        }
+      }
+
+      // Register routes for all services
+      this.registerAllRoutes();
+
+      // Setup core routes (health, etc.)
+      this.setupCoreRoutes();
+
+      this.isInitialized = true;
+      this.logger.info('Web server initialized successfully', {
+        operation: 'web_server_init_complete',
+        serviceCount: this.services.size,
+      });
+
+    } catch (error) {
+      this.logger.error('Web server initialization failed', error, {
+        operation: 'web_server_init_error',
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Register a web service module.
+   */
+  registerService(service: WebServiceModule): void {
+    if (this.services.has(service.name)) {
+      this.logger.warn(`Service ${service.name} already registered, overwriting`, {
+        operation: 'web_server_service_register_duplicate',
+        service: service.name,
+      });
+    }
+
+    this.services.set(service.name, service);
+    this.logger.debug(`Service ${service.name} registered`, {
+      operation: 'web_server_service_register',
+      service: service.name,
+      enabled: service.enabled,
+    });
+  }
+
+  /**
+   * Unregister a web service module.
+   */
+  unregisterService(serviceName: string): boolean {
+    const removed = this.services.delete(serviceName);
+    if (removed) {
+      this.logger.debug(`Service ${serviceName} unregistered`, {
+        operation: 'web_server_service_unregister',
+        service: serviceName,
+      });
+    }
+    return removed;
+  }
+
+  /**
+   * Get a registered service by name.
+   */
+  getService<T extends WebServiceModule>(serviceName: string): T | undefined {
+    return this.services.get(serviceName) as T;
   }
 
   /**
@@ -78,14 +159,16 @@ export class WebServer {
       return;
     }
 
+    if (!this.isInitialized) {
+      throw new Error('Web server not initialized. Call initialize() first.');
+    }
+
     try {
       // Create HTTP server
       this.server = createServer(this.app);
 
-      // Setup WebSocket server if log viewer is enabled
-      if (this.config.enableLogViewer && this.transportManager) {
-        this.setupWebSocket();
-      }
+      // Setup WebSocket coordination
+      this.setupWebSocketCoordination();
 
       // Start listening
       await new Promise<void>((resolve, reject) => {
@@ -98,10 +181,11 @@ export class WebServer {
         });
       });
 
+      this.isRunning = true;
       this.logger.info('Web server started', {
         port: this.config.port,
-        oauthCallback: this.config.enableOAuthCallback,
-        logViewer: this.config.enableLogViewer,
+        url: `http://localhost:${this.config.port}`,
+        serviceCount: this.services.size,
         operation: 'web_server_start',
       });
 
@@ -123,9 +207,20 @@ export class WebServer {
     }
 
     try {
-      // Close WebSocket server
-      if (this.wss) {
-        this.wss.close();
+      this.logger.info('Stopping web server', {
+        operation: 'web_server_stop',
+      });
+
+      // Cleanup all services
+      for (const [name, service] of this.services) {
+        try {
+          if (service.cleanup) {
+            await service.cleanup();
+          }
+          this.logger.debug(`Service ${name} cleaned up successfully`);
+        } catch (error) {
+          this.logger.error(`Failed to cleanup service ${name}`, error);
+        }
       }
 
       // Close HTTP server
@@ -139,8 +234,9 @@ export class WebServer {
         });
       });
 
+      this.isRunning = false;
       this.logger.info('Web server stopped gracefully', {
-        operation: 'web_server_stop',
+        operation: 'web_server_stop_complete',
       });
 
     } catch (error) {
@@ -152,533 +248,289 @@ export class WebServer {
   }
 
   /**
-   * Get the callback URL for OAuth.
+   * Get the base URL for the web server.
+   */
+  getBaseUrl(): string {
+    const protocol = 'http'; // Could be configured for HTTPS in the future
+    return `${protocol}://localhost:${this.config.port}`;
+  }
+
+  /**
+   * Get a URL for a specific path.
+   */
+  getUrl(path: string = ''): string {
+    const basePath = this.config.basePath || '';
+    return `${this.getBaseUrl()}${basePath}${path}`;
+  }
+
+  /**
+   * Get OAuth callback URL (delegated to OAuth service).
    */
   getOAuthCallbackUrl(): string {
-    const basePath = this.config.basePath || '';
-    return `http://localhost:${this.config.port}${basePath}/callback`;
+    const oauthService = this.getService('oauth');
+    if (oauthService && 'getCallbackUrl' in oauthService) {
+      return (oauthService as any).getCallbackUrl(this.getBaseUrl(), this.config.basePath || '');
+    }
+    return this.getUrl('/callback'); // fallback
   }
 
   /**
-   * Get the log viewer URL.
+   * Get log viewer URL.
    */
   getLogViewerUrl(): string {
-    const basePath = this.config.basePath || '';
-    return `http://localhost:${this.config.port}${basePath}/`;
+    return this.getUrl('/');
   }
 
   /**
-   * Setup Express routes for all endpoints.
+   * Setup Express middleware.
    */
-  private setupRoutes(): void {
-    const basePath = this.config.basePath || '';
+  private setupMiddleware(): void {
+    // Security headers
+    this.app.use((req, res, next) => {
+      const securityConfig = this.config.security;
+      if (securityConfig?.enabled) {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('X-Frame-Options', 'DENY');
+        res.setHeader('X-XSS-Protection', '1; mode=block');
+        res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
 
-    // Middleware
-    this.app.use(express.json());
-    this.app.use(express.urlencoded({ extended: true }));
-
-    // Health check endpoint
-    this.app.get(`${basePath}/health`, (req, res) => {
-      res.json({
-        status: 'healthy',
-        timestamp: new Date().toISOString(),
-        services: {
-          oauthCallback: this.config.enableOAuthCallback,
-          logViewer: this.config.enableLogViewer,
-        },
-      });
+        // Apply custom headers
+        if (securityConfig.customHeaders) {
+          Object.entries(securityConfig.customHeaders).forEach(([name, value]) => {
+            res.setHeader(name, value);
+          });
+        }
+      }
+      next();
     });
 
-    // OAuth callback endpoint
-    if (this.config.enableOAuthCallback) {
-      this.app.get(`${basePath}/callback`, async (req, res) => {
-        try {
-          const { code, state, error } = req.query;
+    // CORS support
+    if (this.config.enableCors) {
+      this.app.use(cors());
+    }
 
-          if (error) {
-            this.logger.warn('OAuth callback received error', {
-              error: error as string,
-              operation: 'oauth_callback_error',
-            });
+    // Request parsing middleware
+    this.app.use(express.json({ limit: '1mb' }));
+    this.app.use(express.urlencoded({ extended: true }));
 
-            res.status(400).send(`
-              <html>
-                <head><title>OAuth Error</title></head>
-                <body>
-                  <h1>OAuth Authorization Error</h1>
-                  <p>Error: ${error}</p>
-                  <p>Please try the authorization process again.</p>
-                </body>
-              </html>
-            `);
-            return;
-          }
-
-          if (!code) {
-            res.status(400).send(`
-              <html>
-                <head><title>OAuth Error</title></head>
-                <body>
-                  <h1>OAuth Error</h1>
-                  <p>No authorization code received.</p>
-                  <p>Please try the authorization process again.</p>
-                </body>
-              </html>
-            `);
-            return;
-          }
-
-          this.logger.info('OAuth callback received', {
-            hasCode: !!code,
-            state: state as string,
-            operation: 'oauth_callback',
-          });
-
-          // Call the OAuth callback handler if available
-          if (this.oauthCallbackHandler) {
-            await this.oauthCallbackHandler(code as string, state as string);
-          }
-
-          res.send(`
-            <html>
-              <head><title>OAuth Success</title></head>
-              <body>
-                <h1>Authorization Successful</h1>
-                <p>You have successfully authorized the Bitbucket MCP server.</p>
-                <p>You can now close this window and use the server.</p>
-                <script>
-                  setTimeout(() => window.close(), 3000);
-                </script>
-              </body>
-            </html>
-          `);
-
-        } catch (error) {
-          this.logger.error('OAuth callback handling failed', error, {
-            operation: 'oauth_callback_error',
-          });
-
-          res.status(500).send(`
-            <html>
-              <head><title>OAuth Error</title></head>
-              <body>
-                <h1>OAuth Processing Error</h1>
-                <p>An error occurred while processing your authorization.</p>
-                <p>Please check the server logs and try again.</p>
-              </body>
-            </html>
-          `);
-        }
+    // Request logging
+    this.app.use((req, res, next) => {
+      this.logger.debug('HTTP request', {
+        method: req.method,
+        path: req.path,
+        userAgent: req.get('User-Agent'),
+        ip: req.ip,
+        operation: 'http_request',
       });
-    }
+      next();
+    });
+  }
 
-    // Log viewer endpoints
-    if (this.config.enableLogViewer) {
-      this.setupLogViewerRoutes(basePath);
+  /**
+   * Register routes for all services.
+   */
+  private registerAllRoutes(): void {
+    const basePath = this.config.basePath || '';
+
+    for (const [name, service] of this.services) {
+      if (service.enabled) {
+        try {
+          service.registerRoutes(this.app, basePath);
+          this.logger.debug(`Routes registered for service ${name}`, {
+            operation: 'web_server_routes_register',
+            service: name,
+          });
+        } catch (error) {
+          this.logger.error(`Failed to register routes for service ${name}`, error, {
+            operation: 'web_server_routes_register_error',
+            service: name,
+          });
+          throw error;
+        }
+      }
     }
+  }
+
+  /**
+   * Setup core web server routes.
+   */
+  private setupCoreRoutes(): void {
+    const basePath = this.config.basePath || '';
+
+    // Health check endpoint
+    this.app.get(`${basePath}/health`, async (req, res) => {
+      const health = await this.getHealth();
+      res.json(health);
+    });
+
+    // Service status endpoint
+    this.app.get(`${basePath}/status`, (req, res) => {
+      const services: Record<string, any> = {};
+      for (const [name, service] of this.services) {
+        if ('getHealth' in service) {
+          services[name] = (service as HealthProvider).getHealth();
+        } else if ('getInfo' in service) {
+          services[name] = service.getInfo!();
+        } else {
+          services[name] = { name, enabled: service.enabled };
+        }
+      }
+
+      res.json({
+        server: this.name,
+        status: this.isRunning ? 'running' : 'stopped',
+        timestamp: new Date().toISOString(),
+        services,
+      });
+    });
 
     // Catch-all for undefined routes
     this.app.use((req, res) => {
+      const availableEndpoints = {
+        health: `${basePath}/health`,
+        status: `${basePath}/status`,
+      };
+
+      // Add service-specific endpoints
+      for (const [name, service] of this.services) {
+        if (service.enabled && 'getInfo' in service) {
+          const info = service.getInfo!();
+          if (info.paths) {
+            Object.entries(info.paths).forEach(([pathName, path]) => {
+              (availableEndpoints as any)[`${name}:${pathName}`] = `${basePath}${path}`;
+            });
+          }
+        }
+      }
+
       res.status(404).json({
         error: 'Not Found',
         message: 'The requested endpoint was not found',
-        availableEndpoints: {
-          health: `${basePath}/health`,
-          ...(this.config.enableOAuthCallback && { callback: `${basePath}/callback` }),
-          ...(this.config.enableLogViewer && {
-            logViewer: `${basePath}/`,
-            logsApi: `${basePath}/api/logs`,
-            statusApi: `${basePath}/api/status`,
-          }),
-        },
+        availableEndpoints,
       });
     });
   }
 
   /**
-   * Setup log viewer specific routes.
+   * Setup WebSocket coordination for services that need it.
    */
-  private setupLogViewerRoutes(basePath: string): void {
-    // Main log viewer interface
-    this.app.get(`${basePath}/`, (req, res) => {
-      res.send(this.getLogViewerHtml());
-    });
+  private setupWebSocketCoordination(): void {
+    if (!this.server) {
+      return;
+    }
 
-    // API endpoint for log data
-    this.app.get(`${basePath}/api/logs`, (req, res) => {
-      if (!this.transportManager) {
-        res.status(503).json({ error: 'Log transport not available' });
-        return;
-      }
-
-      const memoryTransport = this.transportManager.getMemoryTransport();
-      if (!memoryTransport) {
-        res.status(503).json({ error: 'Memory transport not available' });
-        return;
-      }
-
-      const logs = memoryTransport.getRecentEntries();
-      res.json({ logs, total: logs.length });
-    });
-
-    // API endpoint for server status
-    this.app.get(`${basePath}/api/status`, (req, res) => {
-      const memoryTransport = this.transportManager?.getMemoryTransport();
-      res.json({
-        status: 'running',
-        timestamp: new Date().toISOString(),
-        logTransport: !!this.transportManager,
-        totalLogs: memoryTransport?.getRecentEntries().length || 0,
-      });
-    });
-  }
-
-  /**
-   * Setup WebSocket server for real-time log streaming.
-   */
-  private setupWebSocket(): void {
-    this.wss = new WebSocketServer({ server: this.server });
-
-    this.wss.on('connection', (ws, req) => {
-      this.logger.debug('WebSocket client connected', {
-        clientIP: req.socket.remoteAddress,
-        operation: 'websocket_connect',
-      });
-
-      // Send existing logs to new client
-      if (this.transportManager) {
-        const memoryTransport = this.transportManager.getMemoryTransport();
-        if (memoryTransport) {
-          const logs = memoryTransport.getRecentEntries();
-          ws.send(JSON.stringify({ type: 'initial', logs }));
-        }
-
-        // Add this client to the WebSocket transport for real-time updates
-        const webSocketTransport = this.transportManager.getWebSocketTransport();
-        if (webSocketTransport) {
-          webSocketTransport.addClient(ws);
-        }
-      }
-
-      // Setup message handler
-      ws.on('message', (data) => {
+    // Find services that need WebSocket support
+    for (const [name, service] of this.services) {
+      if (service.enabled && 'setupWebSocket' in service) {
         try {
-          const message = JSON.parse(data.toString());
-          if (message.type === 'ping') {
-            ws.send(JSON.stringify({ type: 'pong' }));
-          }
+          (service as any).setupWebSocket(this.server);
+          this.logger.debug(`WebSocket setup for service ${name}`, {
+            operation: 'web_server_websocket_setup',
+            service: name,
+          });
         } catch (error) {
-          this.logger.debug('Invalid WebSocket message received', {
-            error: error instanceof Error ? error.message : 'Unknown error',
+          this.logger.error(`Failed to setup WebSocket for service ${name}`, error, {
+            operation: 'web_server_websocket_setup_error',
+            service: name,
           });
         }
-      });
-
-      ws.on('close', () => {
-        this.logger.debug('WebSocket client disconnected', {
-          operation: 'websocket_disconnect',
-        });
-      });
-    });
+      }
+    }
   }
 
   /**
-   * Generate HTML for the log viewer interface.
+   * Get server information.
    */
-  private getLogViewerHtml(): string {
-    const basePath = this.config.basePath || '';
+  getInfo(): Record<string, any> {
+    const serviceInfo: Record<string, any> = {};
+    for (const [name, service] of this.services) {
+      serviceInfo[name] = {
+        enabled: service.enabled,
+        ...(service.getInfo ? service.getInfo() : {}),
+      };
+    }
 
-    return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bitbucket MCP Server - Log Viewer</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: #1e1e1e; color: #ffffff; height: 100vh; display: flex; flex-direction: column;
-        }
-        .header {
-            background: #2d2d30; padding: 1rem; border-bottom: 1px solid #3e3e42;
-            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;
-        }
-        .title { font-size: 1.2rem; font-weight: 600; }
-        .controls { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
-        .control-group { display: flex; align-items: center; gap: 0.25rem; }
-        select, input, button {
-            padding: 0.5rem; border: 1px solid #3e3e42; background: #252526; color: #ffffff;
-            border-radius: 4px; font-size: 0.9rem;
-        }
-        button { cursor: pointer; background: #0e639c; border-color: #0e639c; }
-        button:hover { background: #1177bb; }
-        button:active { background: #0d5a94; }
-        .log-container {
-            flex: 1; overflow-y: auto; font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-            font-size: 0.85rem; line-height: 1.4; padding: 0.5rem;
-        }
-        .log-entry {
-            padding: 0.25rem 0; border-bottom: 1px solid #2d2d30; white-space: pre-wrap;
-            word-break: break-word; display: flex; flex-wrap: wrap; gap: 0.5rem;
-        }
-        .log-entry:hover { background-color: #2d2d30; }
-        .timestamp { color: #808080; font-weight: 500; min-width: 140px; }
-        .level { font-weight: 600; min-width: 60px; text-transform: uppercase; }
-        .level-error { color: #f48771; }
-        .level-warn { color: #dcdcaa; }
-        .level-info { color: #9cdcfe; }
-        .level-debug { color: #ce9178; }
-        .message { flex: 1; min-width: 200px; }
-        .meta { color: #808080; font-size: 0.8rem; opacity: 0.8; }
-        .status {
-            background: #2d2d30; padding: 0.5rem; border-top: 1px solid #3e3e42;
-            font-size: 0.8rem; color: #808080; display: flex; justify-content: between; gap: 1rem;
-        }
-        .connection-status { display: flex; align-items: center; gap: 0.5rem; }
-        .status-indicator {
-            width: 8px; height: 8px; border-radius: 50%;
-            background: #f48771; transition: background-color 0.3s;
-        }
-        .status-indicator.connected { background: #4ec9b0; }
-        @media (max-width: 768px) {
-            .header { flex-direction: column; align-items: stretch; }
-            .controls { justify-content: center; }
-            .timestamp { min-width: 120px; font-size: 0.8rem; }
-        }
-    </style>
-</head>
-<body>
-    <div class="header">
-        <div class="title">🔧 Bitbucket MCP Server - Live Logs</div>
-        <div class="controls">
-            <div class="control-group">
-                <label for="levelFilter">Level:</label>
-                <select id="levelFilter">
-                    <option value="">All</option>
-                    <option value="error">Error</option>
-                    <option value="warn">Warn</option>
-                    <option value="info">Info</option>
-                    <option value="debug">Debug</option>
-                </select>
-            </div>
-            <div class="control-group">
-                <label for="operationFilter">Operation:</label>
-                <select id="operationFilter">
-                    <option value="">All</option>
-                    <option value="tool">Tool</option>
-                    <option value="api">API</option>
-                    <option value="oauth">OAuth</option>
-                    <option value="rate_limit">Rate Limit</option>
-                </select>
-            </div>
-            <div class="control-group">
-                <label for="searchInput">Search:</label>
-                <input type="text" id="searchInput" placeholder="Search logs...">
-            </div>
-            <button id="clearBtn">Clear</button>
-            <button id="scrollBtn">Auto-scroll: ON</button>
-        </div>
-    </div>
-    <div class="log-container" id="logContainer"></div>
-    <div class="status">
-        <div class="connection-status">
-            <div class="status-indicator" id="statusIndicator"></div>
-            <span id="connectionStatus">Connecting...</span>
-        </div>
-        <div>Total logs: <span id="logCount">0</span></div>
-    </div>
-
-    <script>
-        class LogViewer {
-            constructor() {
-                this.ws = null;
-                this.logs = [];
-                this.filteredLogs = [];
-                this.autoScroll = true;
-                this.reconnectAttempts = 0;
-                this.maxReconnectAttempts = 5;
-
-                this.initializeElements();
-                this.setupEventListeners();
-                this.connect();
-            }
-
-            initializeElements() {
-                this.logContainer = document.getElementById('logContainer');
-                this.statusIndicator = document.getElementById('statusIndicator');
-                this.connectionStatus = document.getElementById('connectionStatus');
-                this.logCount = document.getElementById('logCount');
-                this.levelFilter = document.getElementById('levelFilter');
-                this.operationFilter = document.getElementById('operationFilter');
-                this.searchInput = document.getElementById('searchInput');
-                this.clearBtn = document.getElementById('clearBtn');
-                this.scrollBtn = document.getElementById('scrollBtn');
-            }
-
-            setupEventListeners() {
-                this.levelFilter.addEventListener('change', () => this.applyFilters());
-                this.operationFilter.addEventListener('change', () => this.applyFilters());
-                this.searchInput.addEventListener('input', () => this.applyFilters());
-                this.clearBtn.addEventListener('click', () => this.clearLogs());
-                this.scrollBtn.addEventListener('click', () => this.toggleAutoScroll());
-
-                this.logContainer.addEventListener('scroll', () => {
-                    const isAtBottom = this.logContainer.scrollTop + this.logContainer.clientHeight >=
-                                     this.logContainer.scrollHeight - 5;
-                    if (!isAtBottom && this.autoScroll) {
-                        this.setAutoScroll(false);
-                    }
-                });
-            }
-
-            connect() {
-                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-                const wsUrl = \`\${protocol}//\${window.location.host}${basePath}\`;
-
-                try {
-                    this.ws = new WebSocket(wsUrl);
-
-                    this.ws.onopen = () => {
-                        this.updateConnectionStatus(true);
-                        this.reconnectAttempts = 0;
-                    };
-
-                    this.ws.onmessage = (event) => {
-                        const data = JSON.parse(event.data);
-                        if (data.type === 'initial' && data.logs) {
-                            this.logs = data.logs;
-                            this.applyFilters();
-                        } else if (data.type === 'log' && data.data) {
-                            // Handle format from WebSocketTransport: { type: 'log', data: logEntry }
-                            this.addLog(data.data);
-                        } else if (data.type === 'newLog' && data.log) {
-                            // Handle fallback format: { type: 'newLog', log: logEntry }
-                            this.addLog(data.log);
-                        }
-                    };
-
-                    this.ws.onclose = () => {
-                        this.updateConnectionStatus(false);
-                        this.scheduleReconnect();
-                    };
-
-                    this.ws.onerror = (error) => {
-                        console.error('WebSocket error:', error);
-                        this.updateConnectionStatus(false);
-                    };
-
-                } catch (error) {
-                    console.error('Failed to create WebSocket:', error);
-                    this.updateConnectionStatus(false);
-                    this.scheduleReconnect();
-                }
-            }
-
-            scheduleReconnect() {
-                if (this.reconnectAttempts < this.maxReconnectAttempts) {
-                    this.reconnectAttempts++;
-                    const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 30000);
-                    setTimeout(() => this.connect(), delay);
-                }
-            }
-
-            updateConnectionStatus(connected) {
-                this.statusIndicator.classList.toggle('connected', connected);
-                this.connectionStatus.textContent = connected ? 'Connected' : 'Disconnected';
-            }
-
-            addLog(log) {
-                this.logs.push(log);
-                if (this.logs.length > 10000) {
-                    this.logs = this.logs.slice(-5000);
-                }
-                this.applyFilters();
-            }
-
-            applyFilters() {
-                const levelFilter = this.levelFilter.value.toLowerCase();
-                const operationFilter = this.operationFilter.value.toLowerCase();
-                const searchTerm = this.searchInput.value.toLowerCase();
-
-                this.filteredLogs = this.logs.filter(log => {
-                    const matchesLevel = !levelFilter || log.level === levelFilter;
-                    const matchesOperation = !operationFilter ||
-                        (log.operation && log.operation.includes(operationFilter)) ||
-                        (log.tool && operationFilter === 'tool');
-                    const matchesSearch = !searchTerm ||
-                        log.message.toLowerCase().includes(searchTerm) ||
-                        (log.tool && log.tool.toLowerCase().includes(searchTerm)) ||
-                        (log.operation && log.operation.toLowerCase().includes(searchTerm));
-
-                    return matchesLevel && matchesOperation && matchesSearch;
-                });
-
-                this.renderLogs();
-            }
-
-            renderLogs() {
-                this.logContainer.innerHTML = '';
-                this.logCount.textContent = this.filteredLogs.length;
-
-                this.filteredLogs.forEach(log => {
-                    const logElement = this.createLogElement(log);
-                    this.logContainer.appendChild(logElement);
-                });
-
-                if (this.autoScroll) {
-                    this.scrollToBottom();
-                }
-            }
-
-            createLogElement(log) {
-                const element = document.createElement('div');
-                element.className = 'log-entry';
-
-                const timestamp = new Date(log.timestamp).toLocaleTimeString();
-                const level = log.level.toUpperCase();
-                const message = log.message;
-                const meta = log.tool ? \`[\${log.tool}\${log.operation ? \`:\${log.operation}\` : ''}]\` : '';
-
-                element.innerHTML = \`
-                    <span class="timestamp">\${timestamp}</span>
-                    <span class="level level-\${log.level}">\${level}</span>
-                    <span class="message">\${message}</span>
-                    \${meta ? \`<span class="meta">\${meta}</span>\` : ''}
-                \`;
-
-                return element;
-            }
-
-            clearLogs() {
-                this.logs = [];
-                this.applyFilters();
-            }
-
-            toggleAutoScroll() {
-                this.setAutoScroll(!this.autoScroll);
-            }
-
-            setAutoScroll(enabled) {
-                this.autoScroll = enabled;
-                this.scrollBtn.textContent = \`Auto-scroll: \${enabled ? 'ON' : 'OFF'}\`;
-                if (enabled) {
-                    this.scrollToBottom();
-                }
-            }
-
-            scrollToBottom() {
-                this.logContainer.scrollTop = this.logContainer.scrollHeight;
-            }
-        }
-
-        // Initialize the log viewer when the page loads
-        window.addEventListener('DOMContentLoaded', () => {
-            new LogViewer();
-        });
-    </script>
-</body>
-</html>`;
+    return {
+      name: this.name,
+      enabled: this.config.enabled,
+      initialized: this.isInitialized,
+      running: this.isRunning,
+      port: this.config.port,
+      baseUrl: this.isRunning ? this.getBaseUrl() : null,
+      serviceCount: this.services.size,
+      services: serviceInfo,
+    };
   }
+
+  /**
+   * Get health status of the web server.
+   */
+  async getHealth(): Promise<HealthInfo> {
+    let status: 'healthy' | 'unhealthy' | 'degraded';
+    let message: string;
+    const details: Record<string, any> = {
+      enabled: this.config.enabled,
+      initialized: this.isInitialized,
+      running: this.isRunning,
+      serviceCount: this.services.size,
+    };
+
+    if (!this.config.enabled) {
+      status = 'unhealthy';
+      message = 'Server disabled';
+    } else if (!this.isInitialized) {
+      status = 'unhealthy';
+      message = 'Server not initialized';
+    } else if (!this.isRunning) {
+      status = 'unhealthy';
+      message = 'Server not running';
+    } else {
+      // Check service health
+      const unhealthyServices = [];
+      const degradedServices = [];
+
+      for (const [name, service] of this.services) {
+        if (!service.enabled) continue;
+
+        if ('getHealth' in service) {
+          const serviceHealth = (service as HealthProvider).getHealth();
+          // Handle both sync and async health checks
+          const health = serviceHealth instanceof Promise ? await serviceHealth : serviceHealth;
+          if (health.status === 'unhealthy') {
+            unhealthyServices.push(name);
+          } else if (health.status === 'degraded') {
+            degradedServices.push(name);
+          }
+        }
+      }
+
+      if (unhealthyServices.length > 0) {
+        status = 'degraded';
+        message = `Some services unhealthy: ${unhealthyServices.join(', ')}`;
+        details.unhealthyServices = unhealthyServices;
+      } else if (degradedServices.length > 0) {
+        status = 'degraded';
+        message = `Some services degraded: ${degradedServices.join(', ')}`;
+        details.degradedServices = degradedServices;
+      } else {
+        status = 'healthy';
+        message = 'All services running normally';
+      }
+    }
+
+    return {
+      service: this.name,
+      status,
+      message,
+      details,
+      timestamp: new Date().toISOString(),
+    };
+  }
+}
+
+/**
+ * Factory function to create a web server instance.
+ */
+export function createWebServer(config: WebServerConfig): WebServer {
+  return new WebServer(config);
 }

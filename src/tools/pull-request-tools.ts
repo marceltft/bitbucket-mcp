@@ -304,7 +304,7 @@ export class PullRequestTools extends BaseTool {
         const response = await this.client.getPullRequests(workspaceSlug, repoSlug, params);
         return this.createSuccessResponse(response.values);
       } catch (error) {
-        return this.createErrorResponse(error, arguments.callee.name);
+        return this.createErrorResponse(error, 'list_pull_requests');
       }
     });
 
@@ -330,7 +330,7 @@ export class PullRequestTools extends BaseTool {
         const pullRequest = await this.client.getPullRequest(workspaceSlug, repoSlug, pullRequestId);
         return this.createSuccessResponse(pullRequest);
       } catch (error) {
-        return this.createErrorResponse(error, arguments.callee.name);
+        return this.createErrorResponse(error, 'get_pull_request');
       }
     });
 
@@ -375,7 +375,7 @@ export class PullRequestTools extends BaseTool {
         const pullRequest = await this.client.createPullRequest(workspaceSlug, repoSlug, payload);
         return this.createSuccessResponse(pullRequest);
       } catch (error) {
-        return this.createErrorResponse(error, arguments.callee.name);
+        return this.createErrorResponse(error, 'create_pull_request');
       }
     });
 
@@ -402,7 +402,7 @@ export class PullRequestTools extends BaseTool {
         await this.client.approvePullRequest(workspaceSlug, repoSlug, pullRequestId);
         return this.createTextResponse(`Pull request ${pullRequestId} approved successfully`);
       } catch (error) {
-        return this.createErrorResponse(error, arguments.callee.name);
+        return this.createErrorResponse(error, 'approve_pull_request');
       }
     });
 
@@ -428,7 +428,7 @@ export class PullRequestTools extends BaseTool {
         await this.client.unapprovePullRequest(workspaceSlug, repoSlug, pullRequestId);
         return this.createTextResponse(`Pull request ${pullRequestId} approval removed successfully`);
       } catch (error) {
-        return this.createErrorResponse(error, arguments.callee.name);
+        return this.createErrorResponse(error, 'unapprove_pull_request');
       }
     });
 
@@ -455,7 +455,7 @@ export class PullRequestTools extends BaseTool {
         const mergedPR = await this.client.mergePullRequest(workspaceSlug, repoSlug, pullRequestId);
         return this.createSuccessResponse(mergedPR);
       } catch (error) {
-        return this.createErrorResponse(error, arguments.callee.name);
+        return this.createErrorResponse(error, 'merge_pull_request');
       }
     });
 
@@ -482,7 +482,7 @@ export class PullRequestTools extends BaseTool {
         const declinedPR = await this.client.declinePullRequest(workspaceSlug, repoSlug, pullRequestId);
         return this.createSuccessResponse(declinedPR);
       } catch (error) {
-        return this.createErrorResponse(error, arguments.callee.name);
+        return this.createErrorResponse(error, 'decline_pull_request');
       }
     });
 
@@ -516,7 +516,7 @@ export class PullRequestTools extends BaseTool {
         const comment = await this.client.addComment(workspaceSlug, repoSlug, pullRequestId, payload);
         return this.createSuccessResponse(comment);
       } catch (error) {
-        return this.createErrorResponse(error, arguments.callee.name);
+        return this.createErrorResponse(error, 'add_comment');
       }
     });
 
@@ -543,7 +543,7 @@ export class PullRequestTools extends BaseTool {
         const response = await this.client.getComments(workspaceSlug, repoSlug, pullRequestId);
         return this.createSuccessResponse(response.values);
       } catch (error) {
-        return this.createErrorResponse(error, arguments.callee.name);
+        return this.createErrorResponse(error, 'get_comments');
       }
     });
 
