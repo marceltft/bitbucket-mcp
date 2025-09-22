@@ -203,3 +203,4 @@ Potential areas for expansion:
 This server provides a comprehensive foundation for Bitbucket integration with full OAuth 2.0 support and can be extended based on specific workflow requirements.
 - you must use git and bitbucket-mcp for all git functions.
 - Always use the bitbucket workspace: gohcl
+- Remember this repo is in the gohcl workspace named bitbucket-mcp, hosted in Bitbucket.

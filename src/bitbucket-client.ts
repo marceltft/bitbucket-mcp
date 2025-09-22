@@ -18,7 +18,7 @@
  */
 
 import axios, { AxiosInstance, AxiosResponse, AxiosError, AxiosRequestConfig } from 'axios';
-import { PullRequest, Comment, BitbucketApiResponse, Workspace, Repository, Branch, AuthenticationError } from './types.js';
+import { PullRequest, Comment, BitbucketApiResponse, Workspace, Repository, Branch, Commit, CommitDiff, AuthenticationError } from './types.js';
 import { BitbucketOAuthService } from './oauth-service.js';
 import { getLogger } from './logger.js';
 import { getErrorHandler } from './error-handler.js';
@@ -951,6 +951,106 @@ export class BitbucketClient {
     return this.getAllPages<Comment>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests/${pullRequestId}/comments`, undefined, {
       operationName: 'get_all_comments',
     });
+  }
+
+  // =============================================================================
+  // COMMIT API METHODS
+  // =============================================================================
+
+  /**
+   * Retrieves commits for a repository with optional filtering.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param params - Optional query parameters for filtering (e.g., branch, include, exclude)
+   * @returns Promise resolving to paginated commit list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
+  async getCommits(workspaceSlug: string, repoSlug: string, params?: Record<string, string>): Promise<BitbucketApiResponse<Commit>> {
+    return this.get<BitbucketApiResponse<Commit>>(`/repositories/${workspaceSlug}/${repoSlug}/commits`, params, {
+      operationName: 'get_commits',
+    });
+  }
+
+  /**
+   * Retrieves all commits for a repository with optional filtering (all pages).
+   *
+   * This method automatically handles pagination to return all commits
+   * across multiple pages. Use this when you need a complete commit history.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param params - Optional query parameters for filtering (e.g., branch, include, exclude)
+   * @returns Promise resolving to array of all commits
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
+  async getAllCommits(workspaceSlug: string, repoSlug: string, params?: Record<string, string>): Promise<Commit[]> {
+    return this.getAllPages<Commit>(`/repositories/${workspaceSlug}/${repoSlug}/commits`, params, {
+      operationName: 'get_all_commits',
+    });
+  }
+
+  /**
+   * Retrieves details for a specific commit.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param commitHash - SHA-1 hash of the commit to retrieve
+   * @returns Promise resolving to commit details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If commit not found or request fails
+   */
+  async getCommit(workspaceSlug: string, repoSlug: string, commitHash: string): Promise<Commit> {
+    return this.get<Commit>(`/repositories/${workspaceSlug}/${repoSlug}/commit/${commitHash}`, undefined, {
+      operationName: 'get_commit',
+    });
+  }
+
+  /**
+   * Retrieves the diff for a specific commit.
+   *
+   * This shows the changes introduced by the commit, including added,
+   * modified, and deleted files with their respective diffs.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param commitHash - SHA-1 hash of the commit to get diff for
+   * @param params - Optional query parameters for diff formatting
+   * @returns Promise resolving to commit diff details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If commit not found or request fails
+   */
+  async getCommitDiff(workspaceSlug: string, repoSlug: string, commitHash: string, params?: Record<string, string>): Promise<CommitDiff> {
+    return this.get<CommitDiff>(`/repositories/${workspaceSlug}/${repoSlug}/diff/${commitHash}`, params, {
+      operationName: 'get_commit_diff',
+    });
+  }
+
+  /**
+   * Retrieves the patch for a specific commit.
+   *
+   * This returns the commit diff in patch format, which can be applied
+   * using standard git or patch tools.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param commitHash - SHA-1 hash of the commit to get patch for
+   * @returns Promise resolving to patch content as string
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If commit not found or request fails
+   */
+  async getCommitPatch(workspaceSlug: string, repoSlug: string, commitHash: string): Promise<string> {
+    return this.executeRequest<string>(
+      'GET',
+      `/repositories/${workspaceSlug}/${repoSlug}/patch/${commitHash}`,
+      undefined,
+      undefined,
+      {
+        operationName: 'get_commit_patch',
+      }
+    );
   }
 
   // =============================================================================

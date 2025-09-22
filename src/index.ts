@@ -52,6 +52,7 @@ import {
   RepositoryTools,
   BranchTools,
   PullRequestTools,
+  CommitTools,
   BaseTool,
   ToolHandler,
 } from './tools/index.js';
@@ -393,6 +394,7 @@ class BitbucketMCPServer {
       new RepositoryTools(this.bitbucketClient),
       new BranchTools(this.bitbucketClient),
       new PullRequestTools(this.bitbucketClient),
+      new CommitTools(this.bitbucketClient),
     ];
 
     // Collect all handlers from tool modules
