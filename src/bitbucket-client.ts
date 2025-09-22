@@ -1,3 +1,22 @@
+/**
+ * @fileoverview HTTP client for Bitbucket Cloud API v2.0 integration.
+ *
+ * This module provides a clean, type-safe interface for interacting with the Bitbucket
+ * Cloud REST API. It handles authentication, automatic token refresh, rate limiting,
+ * error handling, and request/response logging.
+ *
+ * Key features:
+ * - Automatic OAuth 2.0 token management with refresh
+ * - Built-in rate limiting to respect API quotas
+ * - Comprehensive error handling with retry logic
+ * - Request/response interceptors for logging and debugging
+ * - Type-safe methods for all supported Bitbucket operations
+ * - Priority-based request queuing for optimal API usage
+ *
+ * @author Bitbucket MCP Team
+ * @version 1.0.0
+ */
+
 import axios, { AxiosInstance, AxiosResponse, AxiosError, AxiosRequestConfig } from 'axios';
 import { PullRequest, Comment, BitbucketApiResponse, Workspace, Repository, Branch, AuthenticationError } from './types.js';
 import { BitbucketOAuthService } from './oauth-service.js';
@@ -5,20 +24,69 @@ import { getLogger } from './logger.js';
 import { getErrorHandler } from './error-handler.js';
 import { getRateLimiter } from './rate-limiter.js';
 
+/**
+ * Context information for API requests used in logging and rate limiting.
+ *
+ * Provides metadata about each request to help with debugging, monitoring,
+ * and priority-based rate limiting decisions.
+ */
 export interface RequestContext {
+  /** HTTP method for the request (GET, POST, PUT, DELETE) */
   method: string;
+  /** API endpoint path being accessed */
   endpoint: string;
+  /** Human-readable operation name for logging */
   operationName: string;
+  /** Priority level for rate limiting (1=highest, 10=lowest) */
   priority?: number;
 }
 
+/**
+ * HTTP client for Bitbucket Cloud API v2.0.
+ *
+ * This class provides a comprehensive interface for making authenticated requests
+ * to the Bitbucket API. It automatically handles OAuth token management, implements
+ * rate limiting to respect API quotas, and provides retry logic for transient failures.
+ *
+ * The client is organized around Bitbucket's resource hierarchy:
+ * - Workspaces: Top-level organizational units
+ * - Repositories: Code repositories within workspaces
+ * - Branches: Git branches within repositories
+ * - Pull Requests: Code review requests between branches
+ * - Comments: Discussion threads on pull requests
+ *
+ * @example
+ * ```typescript
+ * const client = new BitbucketClient(oauthService);
+ * const workspaces = await client.getWorkspaces();
+ * const repos = await client.getRepositories('my-workspace');
+ * ```
+ */
 export class BitbucketClient {
+  /** Axios HTTP client instance configured for Bitbucket API */
   private client: AxiosInstance;
+
+  /** OAuth service for token management and authentication */
   private oauthService: BitbucketOAuthService;
+
+  /** Logger instance for API request/response tracking */
   private logger = getLogger();
+
+  /** Error handler with retry logic for failed requests */
   private errorHandler = getErrorHandler();
+
+  /** Rate limiter to respect Bitbucket API quotas */
   private rateLimiter = getRateLimiter();
 
+  /**
+   * Creates a new Bitbucket API client.
+   *
+   * Initializes the HTTP client with appropriate headers, timeouts, and interceptors
+   * for authentication, logging, and error handling. The client is pre-configured
+   * for Bitbucket Cloud API v2.0 endpoints.
+   *
+   * @param oauthService - OAuth service for handling authentication tokens
+   */
   constructor(oauthService: BitbucketOAuthService) {
     this.oauthService = oauthService;
     this.client = axios.create({
@@ -34,6 +102,23 @@ export class BitbucketClient {
     this.setupInterceptors();
   }
 
+  /**
+   * Sets up request and response interceptors for the HTTP client.
+   *
+   * Request interceptor:
+   * - Automatically adds OAuth Bearer token to each request
+   * - Logs outgoing API requests for debugging
+   * - Handles token retrieval failures gracefully
+   *
+   * Response interceptor:
+   * - Logs successful API responses
+   * - Handles 401 Unauthorized by attempting token refresh
+   * - Retries original request after successful token refresh
+   * - Logs rate limiting (429) responses
+   * - Provides comprehensive error logging
+   *
+   * @private
+   */
   private setupInterceptors(): void {
     // Request interceptor for authentication
     this.client.interceptors.request.use(
@@ -140,23 +225,81 @@ export class BitbucketClient {
     );
   }
 
-  // Generic API methods with enhanced error handling and rate limiting
+  /**
+   * Makes a GET request to the specified endpoint.
+   *
+   * @template T - Expected response type
+   * @param endpoint - API endpoint path (relative to base URL)
+   * @param params - Optional query parameters
+   * @param context - Optional request context for logging and rate limiting
+   * @returns Promise resolving to the response data
+   * @throws {AuthenticationError} If authentication fails
+   * @throws {RateLimitError} If rate limit is exceeded
+   */
   async get<T>(endpoint: string, params?: Record<string, any>, context?: Partial<RequestContext>): Promise<T> {
     return this.executeRequest<T>('GET', endpoint, undefined, params, context);
   }
 
+  /**
+   * Makes a POST request to the specified endpoint.
+   *
+   * @template T - Expected response type
+   * @param endpoint - API endpoint path (relative to base URL)
+   * @param data - Optional request body data
+   * @param context - Optional request context for logging and rate limiting
+   * @returns Promise resolving to the response data
+   * @throws {AuthenticationError} If authentication fails
+   * @throws {RateLimitError} If rate limit is exceeded
+   */
   async post<T>(endpoint: string, data?: any, context?: Partial<RequestContext>): Promise<T> {
     return this.executeRequest<T>('POST', endpoint, data, undefined, context);
   }
 
+  /**
+   * Makes a PUT request to the specified endpoint.
+   *
+   * @template T - Expected response type
+   * @param endpoint - API endpoint path (relative to base URL)
+   * @param data - Optional request body data
+   * @param context - Optional request context for logging and rate limiting
+   * @returns Promise resolving to the response data
+   * @throws {AuthenticationError} If authentication fails
+   * @throws {RateLimitError} If rate limit is exceeded
+   */
   async put<T>(endpoint: string, data?: any, context?: Partial<RequestContext>): Promise<T> {
     return this.executeRequest<T>('PUT', endpoint, data, undefined, context);
   }
 
+  /**
+   * Makes a DELETE request to the specified endpoint.
+   *
+   * @template T - Expected response type
+   * @param endpoint - API endpoint path (relative to base URL)
+   * @param context - Optional request context for logging and rate limiting
+   * @returns Promise resolving to the response data
+   * @throws {AuthenticationError} If authentication fails
+   * @throws {RateLimitError} If rate limit is exceeded
+   */
   async delete<T>(endpoint: string, context?: Partial<RequestContext>): Promise<T> {
     return this.executeRequest<T>('DELETE', endpoint, undefined, undefined, context);
   }
 
+  /**
+   * Executes an HTTP request with comprehensive error handling and rate limiting.
+   *
+   * This method provides the core request execution logic used by all HTTP method
+   * helpers (get, post, put, delete). It integrates rate limiting, error handling
+   * with retries, and request context management.
+   *
+   * @private
+   * @template T - Expected response type
+   * @param method - HTTP method (GET, POST, PUT, DELETE)
+   * @param endpoint - API endpoint path
+   * @param data - Optional request body data
+   * @param params - Optional query parameters
+   * @param context - Optional request context for logging and rate limiting
+   * @returns Promise resolving to the response data
+   */
   private async executeRequest<T>(
     method: string,
     endpoint: string,
@@ -197,6 +340,16 @@ export class BitbucketClient {
     );
   }
 
+  /**
+   * Extracts retry-after delay from HTTP response headers.
+   *
+   * Parses the 'retry-after' or 'x-ratelimit-reset' headers to determine
+   * how long to wait before retrying a rate-limited request.
+   *
+   * @private
+   * @param headers - HTTP response headers
+   * @returns Retry delay in milliseconds, or undefined if not specified
+   */
   private extractRetryAfter(headers: any): number | undefined {
     const retryAfter = headers['retry-after'] || headers['x-ratelimit-reset'];
     if (retryAfter) {
@@ -206,32 +359,80 @@ export class BitbucketClient {
     return undefined;
   }
 
-  // Workspace API methods
+  // =============================================================================
+  // WORKSPACE API METHODS
+  // =============================================================================
+
+  /**
+   * Retrieves all workspaces accessible to the authenticated user.
+   *
+   * @returns Promise resolving to paginated workspace list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If API request fails
+   */
   async getWorkspaces(): Promise<BitbucketApiResponse<Workspace>> {
     return this.get<BitbucketApiResponse<Workspace>>('/workspaces', undefined, {
       operationName: 'get_workspaces',
     });
   }
 
+  /**
+   * Retrieves details for a specific workspace.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @returns Promise resolving to workspace details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If workspace not found or request fails
+   */
   async getWorkspace(workspaceSlug: string): Promise<Workspace> {
     return this.get<Workspace>(`/workspaces/${workspaceSlug}`, undefined, {
       operationName: 'get_workspace',
     });
   }
 
-  // Repository API methods
+  // =============================================================================
+  // REPOSITORY API METHODS
+  // =============================================================================
+
+  /**
+   * Retrieves all repositories in a workspace.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @returns Promise resolving to paginated repository list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If workspace not found or request fails
+   */
   async getRepositories(workspaceSlug: string): Promise<BitbucketApiResponse<Repository>> {
     return this.get<BitbucketApiResponse<Repository>>(`/repositories/${workspaceSlug}`, undefined, {
       operationName: 'get_repositories',
     });
   }
 
+  /**
+   * Retrieves details for a specific repository.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @returns Promise resolving to repository details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
   async getRepository(workspaceSlug: string, repoSlug: string): Promise<Repository> {
     return this.get<Repository>(`/repositories/${workspaceSlug}/${repoSlug}`, undefined, {
       operationName: 'get_repository',
     });
   }
 
+  /**
+   * Creates a new repository in the specified workspace.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param name - Name for the new repository
+   * @param payload - Repository configuration (privacy, description, etc.)
+   * @returns Promise resolving to created repository details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If creation fails or name conflicts exist
+   */
   async createRepository(workspaceSlug: string, name: string, payload: any): Promise<Repository> {
     return this.post<Repository>(`/repositories/${workspaceSlug}/${name}`, payload, {
       operationName: 'create_repository',
@@ -239,6 +440,18 @@ export class BitbucketClient {
     });
   }
 
+  /**
+   * Deletes a repository permanently.
+   *
+   * WARNING: This operation is irreversible and will delete all repository data,
+   * including code, issues, pull requests, and commit history.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository to delete
+   * @returns Promise that resolves when deletion is complete
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or deletion fails
+   */
   async deleteRepository(workspaceSlug: string, repoSlug: string): Promise<void> {
     return this.delete<void>(`/repositories/${workspaceSlug}/${repoSlug}`, {
       operationName: 'delete_repository',
@@ -246,19 +459,51 @@ export class BitbucketClient {
     });
   }
 
-  // Branch API methods
+  // =============================================================================
+  // BRANCH API METHODS
+  // =============================================================================
+
+  /**
+   * Retrieves all branches in a repository.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @returns Promise resolving to paginated branch list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
   async getBranches(workspaceSlug: string, repoSlug: string): Promise<BitbucketApiResponse<Branch>> {
     return this.get<BitbucketApiResponse<Branch>>(`/repositories/${workspaceSlug}/${repoSlug}/refs/branches`, undefined, {
       operationName: 'get_branches',
     });
   }
 
+  /**
+   * Retrieves details for a specific branch.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param branchName - Name of the branch to retrieve
+   * @returns Promise resolving to branch details including latest commit info
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If branch not found or request fails
+   */
   async getBranch(workspaceSlug: string, repoSlug: string, branchName: string): Promise<Branch> {
     return this.get<Branch>(`/repositories/${workspaceSlug}/${repoSlug}/refs/branches/${encodeURIComponent(branchName)}`, undefined, {
       operationName: 'get_branch',
     });
   }
 
+  /**
+   * Creates a new branch in the repository.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param payload - Branch creation data including name and target commit
+   * @returns Promise resolving to created branch details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If creation fails or branch name conflicts exist
+   */
   async createBranch(workspaceSlug: string, repoSlug: string, payload: any): Promise<Branch> {
     return this.post<Branch>(`/repositories/${workspaceSlug}/${repoSlug}/refs/branches`, payload, {
       operationName: 'create_branch',
@@ -266,6 +511,19 @@ export class BitbucketClient {
     });
   }
 
+  /**
+   * Deletes a branch from the repository.
+   *
+   * WARNING: This operation is irreversible. Ensure the branch is merged
+   * or no longer needed before deletion.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param branchName - Name of the branch to delete
+   * @returns Promise that resolves when deletion is complete
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If branch not found, is protected, or deletion fails
+   */
   async deleteBranch(workspaceSlug: string, repoSlug: string, branchName: string): Promise<void> {
     return this.delete<void>(`/repositories/${workspaceSlug}/${repoSlug}/refs/branches/${encodeURIComponent(branchName)}`, {
       operationName: 'delete_branch',
@@ -273,19 +531,52 @@ export class BitbucketClient {
     });
   }
 
-  // Pull Request API methods
+  // =============================================================================
+  // PULL REQUEST API METHODS
+  // =============================================================================
+
+  /**
+   * Retrieves pull requests for a repository with optional filtering.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param params - Optional query parameters for filtering (e.g., state)
+   * @returns Promise resolving to paginated pull request list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
   async getPullRequests(workspaceSlug: string, repoSlug: string, params?: Record<string, string>): Promise<BitbucketApiResponse<PullRequest>> {
     return this.get<BitbucketApiResponse<PullRequest>>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests`, params, {
       operationName: 'get_pull_requests',
     });
   }
 
+  /**
+   * Retrieves details for a specific pull request.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param pullRequestId - Numeric ID of the pull request
+   * @returns Promise resolving to pull request details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If pull request not found or request fails
+   */
   async getPullRequest(workspaceSlug: string, repoSlug: string, pullRequestId: number): Promise<PullRequest> {
     return this.get<PullRequest>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests/${pullRequestId}`, undefined, {
       operationName: 'get_pull_request',
     });
   }
 
+  /**
+   * Creates a new pull request between branches.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param payload - Pull request data including title, description, and branch info
+   * @returns Promise resolving to created pull request details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If creation fails or branches are invalid
+   */
   async createPullRequest(workspaceSlug: string, repoSlug: string, payload: any): Promise<PullRequest> {
     return this.post<PullRequest>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests`, payload, {
       operationName: 'create_pull_request',
@@ -293,6 +584,16 @@ export class BitbucketClient {
     });
   }
 
+  /**
+   * Approves a pull request for merging.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param pullRequestId - Numeric ID of the pull request to approve
+   * @returns Promise that resolves when approval is recorded
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If pull request not found or approval fails
+   */
   async approvePullRequest(workspaceSlug: string, repoSlug: string, pullRequestId: number): Promise<void> {
     return this.post<void>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests/${pullRequestId}/approve`, undefined, {
       operationName: 'approve_pull_request',
@@ -300,6 +601,16 @@ export class BitbucketClient {
     });
   }
 
+  /**
+   * Removes approval from a pull request.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param pullRequestId - Numeric ID of the pull request to unapprove
+   * @returns Promise that resolves when approval is removed
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If pull request not found or operation fails
+   */
   async unapprovePullRequest(workspaceSlug: string, repoSlug: string, pullRequestId: number): Promise<void> {
     return this.delete<void>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests/${pullRequestId}/approve`, {
       operationName: 'unapprove_pull_request',
@@ -307,6 +618,20 @@ export class BitbucketClient {
     });
   }
 
+  /**
+   * Merges an approved pull request.
+   *
+   * This operation combines the source branch into the destination branch
+   * and updates the pull request status to MERGED.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param pullRequestId - Numeric ID of the pull request to merge
+   * @param payload - Optional merge configuration (merge strategy, commit message)
+   * @returns Promise resolving to updated pull request details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If merge fails due to conflicts or insufficient approvals
+   */
   async mergePullRequest(workspaceSlug: string, repoSlug: string, pullRequestId: number, payload?: any): Promise<PullRequest> {
     return this.post<PullRequest>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests/${pullRequestId}/merge`, payload, {
       operationName: 'merge_pull_request',
@@ -314,6 +639,19 @@ export class BitbucketClient {
     });
   }
 
+  /**
+   * Declines a pull request without merging.
+   *
+   * This operation closes the pull request and prevents it from being merged.
+   * The changes remain in the source branch.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param pullRequestId - Numeric ID of the pull request to decline
+   * @returns Promise resolving to updated pull request details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If pull request not found or decline fails
+   */
   async declinePullRequest(workspaceSlug: string, repoSlug: string, pullRequestId: number): Promise<PullRequest> {
     return this.post<PullRequest>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests/${pullRequestId}/decline`, undefined, {
       operationName: 'decline_pull_request',
@@ -321,7 +659,21 @@ export class BitbucketClient {
     });
   }
 
-  // Comment API methods
+  // =============================================================================
+  // COMMENT API METHODS
+  // =============================================================================
+
+  /**
+   * Adds a comment to a pull request.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param pullRequestId - Numeric ID of the pull request
+   * @param payload - Comment data including content and optional inline context
+   * @returns Promise resolving to created comment details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If pull request not found or comment creation fails
+   */
   async addComment(workspaceSlug: string, repoSlug: string, pullRequestId: number, payload: any): Promise<Comment> {
     return this.post<Comment>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests/${pullRequestId}/comments`, payload, {
       operationName: 'add_comment',
@@ -329,22 +681,44 @@ export class BitbucketClient {
     });
   }
 
+  /**
+   * Retrieves all comments for a pull request.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param pullRequestId - Numeric ID of the pull request
+   * @returns Promise resolving to paginated comment list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If pull request not found or request fails
+   */
   async getComments(workspaceSlug: string, repoSlug: string, pullRequestId: number): Promise<BitbucketApiResponse<Comment>> {
     return this.get<BitbucketApiResponse<Comment>>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests/${pullRequestId}/comments`, undefined, {
       operationName: 'get_comments',
     });
   }
 
-  // Health check method
+  // =============================================================================
+  // HEALTH CHECK
+  // =============================================================================
+
+  /**
+   * Performs a health check to verify API connectivity and authentication.
+   *
+   * This method tests both authentication status and basic API connectivity
+   * by making a simple API call. Use this to verify the client is properly
+   * configured and can communicate with Bitbucket.
+   *
+   * @returns Promise resolving to health status including authentication state
+   */
   async healthCheck(): Promise<{ status: 'ok' | 'error'; isAuthenticated: boolean; timestamp: number }> {
     try {
       const isAuthenticated = await this.oauthService.isAuthenticated();
-      
+
       if (isAuthenticated) {
         // Try a simple API call to verify connectivity
         await this.getWorkspaces();
       }
-      
+
       return {
         status: 'ok',
         isAuthenticated,

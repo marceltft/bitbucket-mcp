@@ -1,20 +1,40 @@
 {
+  // TypeScript configuration for the Bitbucket MCP Server
+  // Configured for modern ES modules with strict type checking
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
-    "moduleResolution": "node",
-    "outDir": "./dist",
-    "rootDir": "./src",
-    "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true,
-    "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true,
-    "resolveJsonModule": true,
-    "allowSyntheticDefaultImports": true
+
+    // Language and Module System Configuration
+    "target": "ES2022",                          // Compile to ES2022 for modern Node.js features
+    "module": "ESNext",                          // Use the latest ES module system
+    "moduleResolution": "node",                  // Use Node.js-style module resolution
+
+    // File Output Configuration
+    "outDir": "./dist",                          // Compiled JavaScript output directory
+    "rootDir": "./src",                          // TypeScript source code root directory
+
+    // Type Checking Configuration
+    "strict": true,                              // Enable all strict type-checking options
+    "forceConsistentCasingInFileNames": true,    // Ensure consistent file name casing
+
+    // Module Interoperability
+    "esModuleInterop": true,                     // Enable interop between CommonJS and ES modules
+    "allowSyntheticDefaultImports": true,        // Allow default imports from modules without default export
+    "resolveJsonModule": true,                   // Allow importing .json files as modules
+
+    // Development and Debugging
+    "declaration": true,                         // Generate .d.ts declaration files for type information
+    "declarationMap": true,                      // Generate source maps for declaration files
+    "sourceMap": true,                           // Generate source maps for debugging
+
+    // Performance Optimization
+    "skipLibCheck": true                         // Skip type checking of declaration files for faster builds
   },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "**/*.test.ts"]
+
+  // File Inclusion and Exclusion Patterns
+  "include": ["src/**/*"],                       // Include all TypeScript files in src directory
+  "exclude": [                                   // Exclude these patterns from compilation
+    "node_modules",                              // Third-party dependencies
+    "dist",                                      // Compiled output directory
+    "**/*.test.ts"                               // Test files (handled separately by Jest)
+  ]
 }

@@ -168,6 +168,25 @@ The server integrates with Bitbucket Cloud REST API v2.0:
 - **OAuth Integration**: Secure token-based authentication with automatic refresh
 - **Built with official MCP SDK** (@modelcontextprotocol/sdk)
 
+### Planning and Architecture
+
+When working on MCP server enhancements or implementing new features:
+
+- **Use the Architect Agent**: For designing, implementing, or enhancing MCP servers that integrate with third-party APIs like Bitbucket. The architect agent specializes in:
+  - Creating new MCP tools
+  - Implementing OAuth flows
+  - Designing API client wrappers
+  - Handling authentication mechanisms
+  - Structuring TypeScript projects for MCP servers
+  - Troubleshooting integration issues with Atlassian APIs
+
+- **Examples of architect usage**:
+  - Adding new Bitbucket API features (commit diffs, file operations)
+  - Implementing OAuth 2.0 improvements
+  - Creating new tool modules
+  - Enhancing error handling and validation
+  - Designing API client architecture
+
 ## Future Enhancements
 
 Potential areas for expansion:
