@@ -114,6 +114,28 @@ export const CommentInputSchema = z.object({
 });
 
 /**
+ * Schema for commit identification parameters.
+ * Validates workspace, repository, and commit hash.
+ */
+export const CommitInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  commit_hash: z.string().min(1, 'Commit hash is required').regex(/^[a-f0-9]{40}$/, 'Invalid commit hash format'),
+});
+
+/**
+ * Schema for listing commits with optional filtering.
+ * Supports branch filtering and pagination parameters.
+ */
+export const ListCommitsInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  branch: z.string().optional(),
+  include: z.string().optional(),
+  exclude: z.string().optional(),
+});
+
+/**
  * Schema for listing pull requests with optional state filtering.
  * Supports all Bitbucket pull request states.
  */
@@ -521,8 +543,118 @@ export const BranchSchema = z.object({
   }),
 });
 
+/**
+ * Schema for Bitbucket commit API responses.
+ * Defines the structure of commit data returned by the API.
+ */
+export const CommitSchema = z.object({
+  /** Commit hash (SHA-1) */
+  hash: z.string(),
+  /** Commit date (ISO string) */
+  date: z.string(),
+  /** Commit message */
+  message: z.string(),
+  /** Commit author information */
+  author: z.object({
+    /** Raw author string (name <email>) */
+    raw: z.string(),
+    /** User information if available */
+    user: z.object({
+      display_name: z.string(),
+      uuid: z.string(),
+      links: z.object({
+        avatar: z.object({
+          href: z.string(),
+        }),
+      }),
+    }).optional(),
+  }),
+  /** Parent commit hashes */
+  parents: z.array(z.object({
+    hash: z.string(),
+    links: z.object({
+      self: z.object({
+        href: z.string(),
+      }),
+    }),
+  })),
+  /** Repository information */
+  repository: z.object({
+    name: z.string(),
+    full_name: z.string(),
+    uuid: z.string(),
+  }),
+  /** Related links for the commit */
+  links: z.object({
+    self: z.object({
+      href: z.string(),
+    }),
+    html: z.object({
+      href: z.string(),
+    }),
+    diff: z.object({
+      href: z.string(),
+    }),
+    patch: z.object({
+      href: z.string(),
+    }),
+  }),
+  /** Summary of changes */
+  summary: z.object({
+    raw: z.string(),
+    markup: z.string(),
+    html: z.string(),
+    type: z.string(),
+  }).optional(),
+});
+
+/**
+ * Schema for Bitbucket commit diff API responses.
+ * Defines the structure of diff data returned by the API.
+ */
+export const CommitDiffSchema = z.object({
+  /** Array of file changes */
+  values: z.array(z.object({
+    /** Type of change (added, modified, deleted, renamed) */
+    type: z.enum(['add', 'modify', 'delete', 'rename']),
+    /** Old file path (for renames/deletes) */
+    old: z.object({
+      path: z.string(),
+      type: z.enum(['commit_file', 'commit_directory']),
+      links: z.object({
+        self: z.object({
+          href: z.string(),
+        }),
+      }),
+    }).optional(),
+    /** New file path (for adds/modifies/renames) */
+    new: z.object({
+      path: z.string(),
+      type: z.enum(['commit_file', 'commit_directory']),
+      links: z.object({
+        self: z.object({
+          href: z.string(),
+        }),
+      }),
+    }).optional(),
+    /** Diff content */
+    diff: z.string().optional(),
+  })),
+  /** Pagination information */
+  page: z.number().optional(),
+  pagelen: z.number().optional(),
+  size: z.number().optional(),
+  next: z.string().optional(),
+});
+
 /** Inferred TypeScript type for branch data */
 export type Branch = z.infer<typeof BranchSchema>;
+
+/** Inferred TypeScript type for commit data */
+export type Commit = z.infer<typeof CommitSchema>;
+
+/** Inferred TypeScript type for commit diff data */
+export type CommitDiff = z.infer<typeof CommitDiffSchema>;
 
 // =============================================================================
 // UTILITY FUNCTIONS
