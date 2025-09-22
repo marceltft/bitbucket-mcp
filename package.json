@@ -2,45 +2,57 @@
   "name": "bitbucket-mcp",
   "version": "1.0.0",
   "description": "MCP server for Bitbucket API integration, focused on pull request operations",
-  "main": "dist/index.js",
-  "type": "module",
+
+  // Entry point configuration
+  "main": "dist/index.js",                    // Compiled JavaScript entry point
+  "type": "module",                           // Enable ES modules for modern JavaScript features
+
+  // Build and development scripts
   "scripts": {
-    "build": "tsc",
-    "dev": "tsc --watch",
-    "start": "node dist/index.js",
-    "lint": "eslint src/**/*.ts",
-    "test": "jest"
+    "build": "tsc",                           // Compile TypeScript to JavaScript using tsc
+    "dev": "tsc --watch",                     // Development mode with automatic recompilation
+    "start": "node dist/index.js",            // Start the compiled MCP server
+    "lint": "eslint src/**/*.ts",             // Code quality checks with ESLint
+    "test": "jest"                            // Run unit tests with Jest framework
   },
+
+  // Search and discovery metadata
   "keywords": [
-    "mcp",
-    "bitbucket",
-    "api",
-    "pull-requests"
+    "mcp",                                    // Model Context Protocol
+    "bitbucket",                              // Bitbucket API integration
+    "api",                                    // REST API client
+    "pull-requests"                           // Git workflow automation
   ],
   "author": "",
-  "license": "MIT",
+  "license": "MIT",                           // Open source MIT license
+
+  // Runtime dependencies - required for production
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.0",
-    "axios": "^1.7.0",
-    "bottleneck": "^2.19.5",
-    "crypto-js": "^4.2.0",
-    "dotenv": "^17.2.2",
-    "pino": "^9.10.0",
-    "simple-oauth2": "^5.0.0",
-    "winston": "^3.17.0",
-    "zod": "^3.23.0"
+    "@modelcontextprotocol/sdk": "^1.0.0",   // Official MCP SDK for tool development
+    "axios": "^1.7.0",                       // HTTP client for Bitbucket API requests
+    "bottleneck": "^2.19.5",                 // Rate limiting to respect API quotas
+    "crypto-js": "^4.2.0",                   // Cryptographic utilities for OAuth
+    "dotenv": "^17.2.2",                     // Environment variable management
+    "pino": "^9.10.0",                       // High-performance JSON logging
+    "simple-oauth2": "^5.0.0",               // OAuth 2.0 authentication flow
+    "winston": "^3.17.0",                    // Flexible logging framework
+    "zod": "^3.23.0"                         // Runtime type validation and parsing
   },
+
+  // Development dependencies - only needed during development/build
   "devDependencies": {
-    "@types/crypto-js": "^4.2.2",
-    "@types/node": "^20.0.0",
-    "@types/simple-oauth2": "^5.0.7",
-    "@typescript-eslint/eslint-plugin": "^7.0.0",
-    "@typescript-eslint/parser": "^7.0.0",
-    "eslint": "^8.57.0",
-    "jest": "^29.7.0",
-    "typescript": "^5.4.0"
+    "@types/crypto-js": "^4.2.2",            // TypeScript definitions for crypto-js
+    "@types/node": "^20.0.0",                // Node.js TypeScript definitions
+    "@types/simple-oauth2": "^5.0.7",        // TypeScript definitions for OAuth library
+    "@typescript-eslint/eslint-plugin": "^7.0.0",   // ESLint rules for TypeScript
+    "@typescript-eslint/parser": "^7.0.0",           // TypeScript parser for ESLint
+    "eslint": "^8.57.0",                     // JavaScript/TypeScript linting
+    "jest": "^29.7.0",                       // Testing framework for unit tests
+    "typescript": "^5.4.0"                   // TypeScript compiler and language service
   },
+
+  // Runtime requirements
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=18.0.0"                       // Minimum Node.js version for modern features
   }
 }

@@ -10,7 +10,7 @@ const EnvironmentSchema = z.object({
   BITBUCKET_REFRESH_TOKEN: z.string().optional(),
   
   // Server Configuration
-  PORT: z.string().regex(/^\d+$/, 'PORT must be a number').transform(Number).pipe(z.number().int().min(1).max(65535)).optional(),
+  MCP_SERVER_PORT: z.string().regex(/^\d+$/, 'MCP_SERVER_PORT must be a number').transform(Number).pipe(z.number().int().min(1).max(65535)).optional(),
   LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug']).optional(),
   
   // Rate Limiting Configuration
@@ -56,7 +56,7 @@ export class ConfigManager {
         BITBUCKET_CLIENT_SECRET: process.env.BITBUCKET_CLIENT_SECRET,
         BITBUCKET_ACCESS_TOKEN: process.env.BITBUCKET_ACCESS_TOKEN,
         BITBUCKET_REFRESH_TOKEN: process.env.BITBUCKET_REFRESH_TOKEN,
-        PORT: process.env.PORT,
+        MCP_SERVER_PORT: process.env.MCP_SERVER_PORT,
         LOG_LEVEL: process.env.LOG_LEVEL,
         RATE_LIMIT_MAX_CONCURRENT: process.env.RATE_LIMIT_MAX_CONCURRENT,
         RATE_LIMIT_MIN_TIME: process.env.RATE_LIMIT_MIN_TIME,
@@ -82,7 +82,7 @@ export class ConfigManager {
   private buildConfigs(): void {
     // Build server configuration
     const serverConfigInput = {
-      port: this.environment.PORT,
+      port: this.environment.MCP_SERVER_PORT,
       logLevel: this.environment.LOG_LEVEL,
       rateLimit: {
         maxConcurrent: this.environment.RATE_LIMIT_MAX_CONCURRENT,

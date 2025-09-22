@@ -1,7 +1,50 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
 
+/**
+ * Pull request and comment management tools for Bitbucket repositories.
+ *
+ * Provides comprehensive pull request lifecycle management including creation,
+ * review operations (approve/unapprove), merging, declining, and comment
+ * management. This class is the core of collaborative code review workflows
+ * in Bitbucket repositories.
+ *
+ * Supported operations:
+ * - Pull request CRUD operations
+ * - Review workflow management (approve, merge, decline)
+ * - Comment management for collaborative discussions
+ * - State filtering and detailed information retrieval
+ *
+ * @example
+ * ```typescript
+ * const prTools = new PullRequestTools(bitbucketClient, oauthService);
+ * const tools = prTools.getTools();
+ * const handlers = prTools.getHandlers();
+ * ```
+ *
+ * @since 1.0.0
+ */
 export class PullRequestTools extends BaseTool {
+  /**
+   * Returns an array of MCP tool definitions for pull request operations.
+   *
+   * Defines nine core pull request management tools covering the complete
+   * lifecycle from creation to merging/declining, plus comment management
+   * for collaborative code reviews.
+   *
+   * Tools include:
+   * - list_pull_requests: List PRs with optional state filtering
+   * - get_pull_request: Get detailed PR information
+   * - create_pull_request: Create new PR between branches
+   * - approve_pull_request: Approve PR for merge
+   * - unapprove_pull_request: Remove approval
+   * - merge_pull_request: Merge approved PR
+   * - decline_pull_request: Decline/reject PR
+   * - add_comment: Add discussion comments
+   * - get_comments: Retrieve all PR comments
+   *
+   * @returns {Tool[]} Array of tool definitions with comprehensive input schemas
+   */
   getTools(): Tool[] {
     return [
       {
@@ -223,9 +266,28 @@ export class PullRequestTools extends BaseTool {
     ];
   }
 
+  /**
+   * Returns a map of handler functions for pull request operations.
+   *
+   * Each handler implements the business logic for specific PR operations,
+   * including proper error handling, input validation, and response formatting.
+   * Handlers coordinate between the Bitbucket API client and the MCP protocol.
+   *
+   * @returns {Map<string, ToolHandler>} Map of tool names to their handler functions
+   */
   getHandlers(): Map<string, ToolHandler> {
     const handlers = new Map<string, ToolHandler>();
 
+    /**
+     * Handler for listing pull requests in a repository.
+     *
+     * Retrieves a paginated list of pull requests with optional state filtering.
+     * Supports filtering by OPEN, MERGED, DECLINED, or SUPERSEDED states.
+     * Without state filter, returns all pull requests regardless of state.
+     *
+     * @param args - Repository identifiers and optional state filter
+     * @returns Promise resolving to an array of pull request objects
+     */
     handlers.set('list_pull_requests', async (args: {
       workspaceSlug: string;
       repoSlug: string;
@@ -233,10 +295,12 @@ export class PullRequestTools extends BaseTool {
     }): Promise<ToolResponse> => {
       try {
         const { workspaceSlug, repoSlug, state } = args;
+        // Build query parameters for optional state filtering
         const params: Record<string, string> = {};
         if (state) {
-          params.state = state;
+          params.state = state; // Filter by specific PR state (OPEN, MERGED, etc.)
         }
+        // Fetch pull requests with optional filtering
         const response = await this.client.getPullRequests(workspaceSlug, repoSlug, params);
         return this.createSuccessResponse(response.values);
       } catch (error) {
@@ -244,6 +308,17 @@ export class PullRequestTools extends BaseTool {
       }
     });
 
+    /**
+     * Handler for retrieving detailed information about a specific pull request.
+     *
+     * Returns comprehensive PR metadata including title, description, source/destination
+     * branches, author information, creation/update dates, approval status, and
+     * merge state. Essential for understanding PR context before operations.
+     *
+     * @param args - Repository identifiers and pull request ID
+     * @returns Promise resolving to detailed pull request object
+     * @throws Will throw an error if the pull request does not exist
+     */
     handlers.set('get_pull_request', async (args: {
       workspaceSlug: string;
       repoSlug: string;
@@ -251,6 +326,7 @@ export class PullRequestTools extends BaseTool {
     }): Promise<ToolResponse> => {
       try {
         const { workspaceSlug, repoSlug, pullRequestId } = args;
+        // Retrieve comprehensive pull request information
         const pullRequest = await this.client.getPullRequest(workspaceSlug, repoSlug, pullRequestId);
         return this.createSuccessResponse(pullRequest);
       } catch (error) {
@@ -258,6 +334,18 @@ export class PullRequestTools extends BaseTool {
       }
     });
 
+    /**
+     * Handler for creating a new pull request between branches.
+     *
+     * Creates a pull request to merge changes from a source branch into a
+     * destination branch. Defaults to 'main' as the destination if not specified.
+     * The PR will include all commits that exist in the source branch but not
+     * in the destination branch.
+     *
+     * @param args - PR creation parameters including title, branches, and optional description
+     * @returns Promise resolving to the newly created pull request object
+     * @throws Will throw an error if branches don't exist or cannot be merged
+     */
     handlers.set('create_pull_request', async (args: {
       workspaceSlug: string;
       repoSlug: string;
@@ -268,20 +356,22 @@ export class PullRequestTools extends BaseTool {
     }): Promise<ToolResponse> => {
       try {
         const { workspaceSlug, repoSlug, title, sourceBranch, destinationBranch = 'main', description } = args;
+        // Construct the pull request payload with branch references
         const payload = {
           title,
-          description: description || '',
+          description: description || '', // Empty description if not provided
           source: {
             branch: {
-              name: sourceBranch,
+              name: sourceBranch, // Branch containing changes to merge
             },
           },
           destination: {
             branch: {
-              name: destinationBranch,
+              name: destinationBranch, // Target branch for the merge
             },
           },
         };
+        // Create the pull request via Bitbucket API
         const pullRequest = await this.client.createPullRequest(workspaceSlug, repoSlug, payload);
         return this.createSuccessResponse(pullRequest);
       } catch (error) {
@@ -289,6 +379,18 @@ export class PullRequestTools extends BaseTool {
       }
     });
 
+    /**
+     * Handler for approving a pull request.
+     *
+     * Adds the current user's approval to the pull request, indicating that
+     * the changes have been reviewed and are acceptable for merging. This is
+     * part of the code review workflow and may be required before merging
+     * depending on repository settings.
+     *
+     * @param args - Repository identifiers and pull request ID
+     * @returns Promise resolving to a success message
+     * @throws Will throw an error if PR doesn't exist or user cannot approve
+     */
     handlers.set('approve_pull_request', async (args: {
       workspaceSlug: string;
       repoSlug: string;
@@ -296,6 +398,7 @@ export class PullRequestTools extends BaseTool {
     }): Promise<ToolResponse> => {
       try {
         const { workspaceSlug, repoSlug, pullRequestId } = args;
+        // Add the current user's approval to the pull request
         await this.client.approvePullRequest(workspaceSlug, repoSlug, pullRequestId);
         return this.createTextResponse(`Pull request ${pullRequestId} approved successfully`);
       } catch (error) {
@@ -303,6 +406,17 @@ export class PullRequestTools extends BaseTool {
       }
     });
 
+    /**
+     * Handler for removing approval from a pull request.
+     *
+     * Removes the current user's approval from the pull request. This might
+     * be necessary if new commits are added that require re-review, or if
+     * the reviewer changes their mind about the changes.
+     *
+     * @param args - Repository identifiers and pull request ID
+     * @returns Promise resolving to a success message
+     * @throws Will throw an error if PR doesn't exist or user hasn't approved
+     */
     handlers.set('unapprove_pull_request', async (args: {
       workspaceSlug: string;
       repoSlug: string;
@@ -310,6 +424,7 @@ export class PullRequestTools extends BaseTool {
     }): Promise<ToolResponse> => {
       try {
         const { workspaceSlug, repoSlug, pullRequestId } = args;
+        // Remove the current user's approval from the pull request
         await this.client.unapprovePullRequest(workspaceSlug, repoSlug, pullRequestId);
         return this.createTextResponse(`Pull request ${pullRequestId} approval removed successfully`);
       } catch (error) {
@@ -317,6 +432,18 @@ export class PullRequestTools extends BaseTool {
       }
     });
 
+    /**
+     * Handler for merging an approved pull request.
+     *
+     * Merges the changes from the source branch into the destination branch,
+     * completing the pull request workflow. This operation permanently
+     * integrates the changes and typically updates the destination branch.
+     * May require approvals depending on repository settings.
+     *
+     * @param args - Repository identifiers and pull request ID
+     * @returns Promise resolving to the merged pull request object
+     * @throws Will throw an error if PR cannot be merged (conflicts, lack of approvals, etc.)
+     */
     handlers.set('merge_pull_request', async (args: {
       workspaceSlug: string;
       repoSlug: string;
@@ -324,6 +451,7 @@ export class PullRequestTools extends BaseTool {
     }): Promise<ToolResponse> => {
       try {
         const { workspaceSlug, repoSlug, pullRequestId } = args;
+        // Merge the pull request and integrate changes into destination branch
         const mergedPR = await this.client.mergePullRequest(workspaceSlug, repoSlug, pullRequestId);
         return this.createSuccessResponse(mergedPR);
       } catch (error) {
@@ -331,6 +459,18 @@ export class PullRequestTools extends BaseTool {
       }
     });
 
+    /**
+     * Handler for declining/rejecting a pull request.
+     *
+     * Declines the pull request, preventing it from being merged and marking
+     * it as rejected. This is typically used when changes are not acceptable
+     * or when the PR is no longer needed. The PR remains visible for reference
+     * but cannot be merged.
+     *
+     * @param args - Repository identifiers and pull request ID
+     * @returns Promise resolving to the declined pull request object
+     * @throws Will throw an error if PR doesn't exist or cannot be declined
+     */
     handlers.set('decline_pull_request', async (args: {
       workspaceSlug: string;
       repoSlug: string;
@@ -338,6 +478,7 @@ export class PullRequestTools extends BaseTool {
     }): Promise<ToolResponse> => {
       try {
         const { workspaceSlug, repoSlug, pullRequestId } = args;
+        // Decline the pull request, marking it as rejected
         const declinedPR = await this.client.declinePullRequest(workspaceSlug, repoSlug, pullRequestId);
         return this.createSuccessResponse(declinedPR);
       } catch (error) {
@@ -345,6 +486,18 @@ export class PullRequestTools extends BaseTool {
       }
     });
 
+    /**
+     * Handler for adding a comment to a pull request.
+     *
+     * Adds a discussion comment to the pull request for collaborative code
+     * review. Comments can include feedback, questions, suggestions, or
+     * general discussion about the proposed changes. Supports markdown
+     * formatting in the content.
+     *
+     * @param args - Repository identifiers, pull request ID, and comment content
+     * @returns Promise resolving to the created comment object
+     * @throws Will throw an error if PR doesn't exist or comment cannot be added
+     */
     handlers.set('add_comment', async (args: {
       workspaceSlug: string;
       repoSlug: string;
@@ -353,11 +506,13 @@ export class PullRequestTools extends BaseTool {
     }): Promise<ToolResponse> => {
       try {
         const { workspaceSlug, repoSlug, pullRequestId, content } = args;
+        // Construct comment payload with raw content (supports markdown)
         const payload = {
           content: {
-            raw: content,
+            raw: content, // Raw content that may include markdown formatting
           },
         };
+        // Add the comment to the pull request
         const comment = await this.client.addComment(workspaceSlug, repoSlug, pullRequestId, payload);
         return this.createSuccessResponse(comment);
       } catch (error) {
@@ -365,6 +520,18 @@ export class PullRequestTools extends BaseTool {
       }
     });
 
+    /**
+     * Handler for retrieving all comments from a pull request.
+     *
+     * Fetches all discussion comments associated with the pull request,
+     * including author information, timestamps, and content. Comments are
+     * returned in chronological order and include both general comments
+     * and inline code review comments.
+     *
+     * @param args - Repository identifiers and pull request ID
+     * @returns Promise resolving to an array of comment objects
+     * @throws Will throw an error if the pull request does not exist
+     */
     handlers.set('get_comments', async (args: {
       workspaceSlug: string;
       repoSlug: string;
@@ -372,6 +539,7 @@ export class PullRequestTools extends BaseTool {
     }): Promise<ToolResponse> => {
       try {
         const { workspaceSlug, repoSlug, pullRequestId } = args;
+        // Retrieve all comments for the specified pull request
         const response = await this.client.getComments(workspaceSlug, repoSlug, pullRequestId);
         return this.createSuccessResponse(response.values);
       } catch (error) {

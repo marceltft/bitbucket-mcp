@@ -1,27 +1,72 @@
+/**
+ * @fileoverview TypeScript type definitions and Zod validation schemas.
+ *
+ * This module provides comprehensive type safety for the Bitbucket MCP server through:
+ * - Input validation schemas using Zod for all tool parameters
+ * - TypeScript type definitions for Bitbucket API responses
+ * - Configuration schemas for server and OAuth settings
+ * - Custom error classes for different failure scenarios
+ * - Utility functions for validation and sanitization
+ *
+ * The schemas serve dual purposes:
+ * 1. Runtime validation of user inputs to prevent invalid API calls
+ * 2. TypeScript type inference for compile-time type safety
+ *
+ * All schemas include appropriate error messages and validation rules that match
+ * Bitbucket API requirements, ensuring that invalid data is caught early in the
+ * request pipeline rather than causing API failures.
+ *
+ * @author Bitbucket MCP Team
+ * @version 1.0.0
+ */
+
 import { z } from 'zod';
 
-// Input validation schemas for tool parameters
+// =============================================================================
+// INPUT VALIDATION SCHEMAS
+// =============================================================================
+
+/**
+ * Schema for workspace-related tool parameters.
+ * Validates workspace slug format according to Bitbucket requirements.
+ */
 export const WorkspaceInputSchema = z.object({
   workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
 });
 
+/**
+ * Schema for repository-related tool parameters.
+ * Validates workspace and repository slug formats.
+ */
 export const RepositoryInputSchema = z.object({
   workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
   repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
 });
 
+/**
+ * Schema for branch-related tool parameters.
+ * Validates workspace, repository, and branch name formats.
+ */
 export const BranchInputSchema = z.object({
   workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
   repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
   branch_name: z.string().min(1, 'Branch name is required').max(100, 'Branch name too long'),
 });
 
+/**
+ * Schema for pull request identification parameters.
+ * Validates workspace, repository, and pull request ID.
+ */
 export const PullRequestInputSchema = z.object({
   workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
   repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
   pull_request_id: z.number().int().positive('Pull request ID must be a positive integer'),
 });
 
+/**
+ * Schema for creating new pull requests.
+ * Validates all required fields for pull request creation including branch references.
+ */
 export const CreatePullRequestInputSchema = z.object({
   workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
   repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
@@ -32,6 +77,10 @@ export const CreatePullRequestInputSchema = z.object({
   close_source_branch: z.boolean().optional().default(false),
 });
 
+/**
+ * Schema for creating new repositories.
+ * Validates repository creation parameters including privacy and fork policies.
+ */
 export const CreateRepositoryInputSchema = z.object({
   workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
   name: z.string().min(1, 'Repository name is required').max(100, 'Repository name too long').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository name format'),
@@ -40,6 +89,10 @@ export const CreateRepositoryInputSchema = z.object({
   fork_policy: z.enum(['allow_forks', 'no_public_forks', 'no_forks']).optional().default('allow_forks'),
 });
 
+/**
+ * Schema for creating new branches.
+ * Validates branch creation parameters including target commit reference.
+ */
 export const CreateBranchInputSchema = z.object({
   workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
   repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
@@ -49,6 +102,10 @@ export const CreateBranchInputSchema = z.object({
   }),
 });
 
+/**
+ * Schema for pull request comment parameters.
+ * Validates comment creation including content length limits.
+ */
 export const CommentInputSchema = z.object({
   workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
   repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
@@ -56,42 +113,84 @@ export const CommentInputSchema = z.object({
   content: z.string().min(1, 'Comment content is required').max(5000, 'Comment too long'),
 });
 
+/**
+ * Schema for listing pull requests with optional state filtering.
+ * Supports all Bitbucket pull request states.
+ */
 export const ListPullRequestsInputSchema = z.object({
   workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
   repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
   state: z.enum(['OPEN', 'MERGED', 'DECLINED', 'SUPERSEDED']).optional(),
 });
 
-// Configuration schemas
+// =============================================================================
+// CONFIGURATION SCHEMAS
+// =============================================================================
+
+/**
+ * Schema for server configuration parameters.
+ * Defines valid ranges and defaults for server operation settings.
+ */
 export const ServerConfigSchema = z.object({
+  /** Server port number (1-65535) */
   port: z.number().int().min(1).max(65535).default(3000),
+  /** Logging level for server operations */
   logLevel: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
+  /** Rate limiting configuration to respect API quotas */
   rateLimit: z.object({
+    /** Maximum concurrent requests */
     maxConcurrent: z.number().int().min(1).default(10),
+    /** Minimum time between requests (ms) */
     minTime: z.number().int().min(0).default(100),
+    /** Request reservoir size */
     reservoir: z.number().int().min(1).default(100),
+    /** Amount to refill reservoir */
     reservoirRefreshAmount: z.number().int().min(1).default(100),
+    /** Reservoir refresh interval (ms) */
     reservoirRefreshInterval: z.number().int().min(1000).default(60000),
   }).default({}),
+  /** Optional encrypted token storage configuration */
   tokenStorage: z.object({
+    /** Encryption key (minimum 32 characters for security) */
     encryptionKey: z.string().min(32, 'Encryption key must be at least 32 characters'),
+    /** File path for encrypted token storage */
     filePath: z.string().default('./tokens.enc'),
   }).optional(),
 });
 
+/** Inferred TypeScript type for server configuration */
 export type ServerConfig = z.infer<typeof ServerConfigSchema>;
 
-// Token persistence schemas
+// =============================================================================
+// TOKEN SCHEMAS
+// =============================================================================
+
+/**
+ * Schema for OAuth token data persistence.
+ * Defines the structure for storing authentication tokens securely.
+ */
 export const TokenDataSchema = z.object({
+  /** OAuth 2.0 access token */
   accessToken: z.string(),
+  /** Optional refresh token for automatic renewal */
   refreshToken: z.string().optional(),
+  /** Token expiration timestamp (milliseconds since epoch) */
   expiresAt: z.number().optional(),
+  /** Token type (typically 'Bearer') */
   tokenType: z.string().default('Bearer'),
 });
 
+/** Inferred TypeScript type for token data */
 export type TokenData = z.infer<typeof TokenDataSchema>;
 
-// Error types
+// =============================================================================
+// ERROR CLASSES
+// =============================================================================
+
+/**
+ * Error thrown when input validation fails.
+ * Contains detailed information about validation failures for debugging.
+ */
 export class ValidationError extends Error {
   constructor(message: string, public details?: any) {
     super(message);
@@ -99,6 +198,10 @@ export class ValidationError extends Error {
   }
 }
 
+/**
+ * Error thrown when authentication fails or tokens are invalid.
+ * Indicates that the user needs to re-authenticate or refresh tokens.
+ */
 export class AuthenticationError extends Error {
   constructor(message: string) {
     super(message);
@@ -106,6 +209,10 @@ export class AuthenticationError extends Error {
   }
 }
 
+/**
+ * Error thrown when API rate limits are exceeded.
+ * Includes retry-after information when available from the API.
+ */
 export class RateLimitError extends Error {
   constructor(message: string, public retryAfter?: number) {
     super(message);
@@ -113,6 +220,10 @@ export class RateLimitError extends Error {
   }
 }
 
+/**
+ * Error thrown when Bitbucket API requests fail.
+ * Contains HTTP status code and response data for debugging.
+ */
 export class BitbucketApiError extends Error {
   constructor(message: string, public statusCode?: number, public response?: any) {
     super(message);
@@ -120,36 +231,73 @@ export class BitbucketApiError extends Error {
   }
 }
 
+// =============================================================================
+// OAUTH CONFIGURATION SCHEMAS
+// =============================================================================
+
+/**
+ * Basic OAuth configuration schema for Bitbucket.
+ * Defines the minimum required OAuth client credentials.
+ */
 export const BitbucketOAuthConfigSchema = z.object({
+  /** OAuth client ID from Bitbucket app registration */
   clientId: z.string(),
+  /** OAuth client secret from Bitbucket app registration */
   clientSecret: z.string(),
+  /** Optional pre-configured access token */
   accessToken: z.string().optional(),
+  /** Optional pre-configured refresh token */
   refreshToken: z.string().optional(),
 });
 
+/** Inferred TypeScript type for basic OAuth configuration */
 export type BitbucketOAuthConfig = z.infer<typeof BitbucketOAuthConfigSchema>;
 
-// Enhanced OAuth config with validation
+/**
+ * Enhanced OAuth configuration schema with additional validation and token metadata.
+ * Extends the basic schema with stricter validation and token expiration tracking.
+ */
 export const EnhancedBitbucketOAuthConfigSchema = BitbucketOAuthConfigSchema.extend({
+  /** OAuth client ID (required, non-empty) */
   clientId: z.string().min(1, 'Client ID is required'),
+  /** OAuth client secret (required, non-empty) */
   clientSecret: z.string().min(1, 'Client secret is required'),
+  /** Optional access token for immediate authentication */
   accessToken: z.string().optional(),
+  /** Optional refresh token for automatic token renewal */
   refreshToken: z.string().optional(),
+  /** Optional token expiration timestamp */
   expiresAt: z.number().optional(),
+  /** Token type (defaults to 'Bearer') */
   tokenType: z.string().default('Bearer'),
 });
 
+/** Inferred TypeScript type for enhanced OAuth configuration */
 export type EnhancedBitbucketOAuthConfig = z.infer<typeof EnhancedBitbucketOAuthConfigSchema>;
 
+// =============================================================================
+// BITBUCKET API RESPONSE SCHEMAS
+// =============================================================================
+
+/**
+ * Schema for Bitbucket pull request API responses.
+ * Defines the structure of pull request data returned by the API.
+ */
 export const PullRequestSchema = z.object({
+  /** Unique numeric identifier for the pull request */
   id: z.number(),
+  /** Pull request title */
   title: z.string(),
+  /** Optional pull request description */
   description: z.string().optional(),
+  /** Current state of the pull request */
   state: z.enum(['OPEN', 'MERGED', 'DECLINED', 'SUPERSEDED']),
+  /** Pull request author information */
   author: z.object({
     display_name: z.string(),
     uuid: z.string(),
   }),
+  /** Source branch information */
   source: z.object({
     branch: z.object({
       name: z.string(),
@@ -158,6 +306,7 @@ export const PullRequestSchema = z.object({
       name: z.string(),
     }),
   }),
+  /** Destination branch information */
   destination: z.object({
     branch: z.object({
       name: z.string(),
@@ -166,8 +315,11 @@ export const PullRequestSchema = z.object({
       name: z.string(),
     }),
   }),
+  /** Creation timestamp (ISO string) */
   created_on: z.string(),
+  /** Last update timestamp (ISO string) */
   updated_on: z.string(),
+  /** Related links for the pull request */
   links: z.object({
     html: z.object({
       href: z.string(),
@@ -175,37 +327,71 @@ export const PullRequestSchema = z.object({
   }),
 });
 
+/** Inferred TypeScript type for pull request data */
 export type PullRequest = z.infer<typeof PullRequestSchema>;
 
+/**
+ * Schema for Bitbucket comment API responses.
+ * Defines the structure of comment data returned by the API.
+ */
 export const CommentSchema = z.object({
+  /** Unique numeric identifier for the comment */
   id: z.number(),
+  /** Comment content */
   content: z.object({
+    /** Raw comment text */
     raw: z.string(),
   }),
+  /** Comment author information */
   user: z.object({
     display_name: z.string(),
   }),
+  /** Creation timestamp (ISO string) */
   created_on: z.string(),
+  /** Last update timestamp (ISO string) */
   updated_on: z.string(),
 });
 
+/** Inferred TypeScript type for comment data */
 export type Comment = z.infer<typeof CommentSchema>;
 
+/**
+ * Generic interface for paginated Bitbucket API responses.
+ * Used for endpoints that return lists of resources with pagination.
+ *
+ * @template T - The type of items in the response array
+ */
 export interface BitbucketApiResponse<T> {
+  /** Array of items for the current page */
   values: T[];
+  /** Current page number (optional) */
   page?: number;
+  /** Number of items per page (optional) */
   pagelen?: number;
+  /** Total number of items across all pages (optional) */
   size?: number;
+  /** URL for the next page of results (optional) */
   next?: string;
 }
 
+/**
+ * Schema for Bitbucket workspace API responses.
+ * Defines the structure of workspace data returned by the API.
+ */
 export const WorkspaceSchema = z.object({
+  /** Unique UUID identifier for the workspace */
   uuid: z.string(),
+  /** Human-readable workspace name */
   name: z.string(),
+  /** URL-safe workspace identifier */
   slug: z.string(),
+  /** Whether the workspace is private */
   is_private: z.boolean(),
+  /** Creation timestamp (ISO string) */
   created_on: z.string(),
+  /** Last update timestamp (ISO string) */
   updated_on: z.string(),
+  /** Related links for the workspace */
   links: z.object({
     html: z.object({
       href: z.string(),
@@ -216,32 +402,53 @@ export const WorkspaceSchema = z.object({
   }),
 });
 
+/** Inferred TypeScript type for workspace data */
 export type Workspace = z.infer<typeof WorkspaceSchema>;
 
+/**
+ * Schema for Bitbucket repository API responses.
+ * Defines the structure of repository data returned by the API.
+ */
 export const RepositorySchema = z.object({
+  /** Unique UUID identifier for the repository */
   uuid: z.string(),
+  /** Repository name */
   name: z.string(),
+  /** Full repository name including workspace */
   full_name: z.string(),
+  /** Optional repository description */
   description: z.string().optional(),
+  /** Whether the repository is private */
   is_private: z.boolean(),
+  /** Repository fork policy */
   fork_policy: z.enum(['allow_forks', 'no_public_forks', 'no_forks']),
+  /** Creation timestamp (ISO string) */
   created_on: z.string(),
+  /** Last update timestamp (ISO string) */
   updated_on: z.string(),
+  /** Repository size in bytes */
   size: z.number(),
+  /** Primary programming language (optional) */
   language: z.string().optional(),
+  /** Whether issues are enabled */
   has_issues: z.boolean(),
+  /** Whether wiki is enabled */
   has_wiki: z.boolean(),
+  /** Main branch information (optional) */
   mainbranch: z.object({
     name: z.string(),
   }).optional(),
+  /** Repository owner information */
   owner: z.object({
     display_name: z.string(),
     uuid: z.string(),
   }),
+  /** Workspace information */
   workspace: z.object({
     name: z.string(),
     slug: z.string(),
   }),
+  /** Related links for the repository */
   links: z.object({
     html: z.object({
       href: z.string(),
@@ -253,21 +460,33 @@ export const RepositorySchema = z.object({
   }),
 });
 
+/** Inferred TypeScript type for repository data */
 export type Repository = z.infer<typeof RepositorySchema>;
 
+/**
+ * Schema for Bitbucket branch API responses.
+ * Defines the structure of branch data returned by the API.
+ */
 export const BranchSchema = z.object({
+  /** Branch name */
   name: z.string(),
+  /** Target commit information */
   target: z.object({
+    /** Commit hash */
     hash: z.string(),
+    /** Commit date (ISO string) */
     date: z.string(),
+    /** Commit author information */
     author: z.object({
       user: z.object({
         display_name: z.string(),
         uuid: z.string(),
       }).optional(),
     }),
+    /** Commit message */
     message: z.string(),
   }),
+  /** Related links for the branch */
   links: z.object({
     commits: z.object({
       href: z.string(),
@@ -278,9 +497,25 @@ export const BranchSchema = z.object({
   }),
 });
 
+/** Inferred TypeScript type for branch data */
 export type Branch = z.infer<typeof BranchSchema>;
 
-// Input validation helper
+// =============================================================================
+// UTILITY FUNCTIONS
+// =============================================================================
+
+/**
+ * Validates input against a Zod schema and throws detailed error on failure.
+ *
+ * This helper function provides standardized input validation with detailed
+ * error messages that can be used for debugging and user feedback.
+ *
+ * @template T - The expected type after validation
+ * @param schema - Zod schema to validate against
+ * @param input - Input data to validate
+ * @returns Validated and typed data
+ * @throws {ValidationError} If validation fails with detailed error information
+ */
 export function validateInput<T>(schema: z.ZodSchema<T>, input: unknown): T {
   try {
     return schema.parse(input);
@@ -293,7 +528,15 @@ export function validateInput<T>(schema: z.ZodSchema<T>, input: unknown): T {
   }
 }
 
-// Sanitization helper
+/**
+ * Sanitizes string input to prevent injection attacks and limit length.
+ *
+ * Removes potentially dangerous characters and enforces reasonable length limits
+ * for user-provided string data.
+ *
+ * @param input - String to sanitize
+ * @returns Sanitized string safe for processing
+ */
 export function sanitizeString(input: string): string {
   return input
     .replace(/[<>"'&]/g, '') // Remove HTML/script injection characters
@@ -301,19 +544,46 @@ export function sanitizeString(input: string): string {
     .substring(0, 1000); // Limit length
 }
 
-// Type guard helpers
+// =============================================================================
+// TYPE GUARD FUNCTIONS
+// =============================================================================
+
+/**
+ * Type guard to check if input matches workspace input schema.
+ *
+ * @param input - Input to validate
+ * @returns True if input is valid workspace input
+ */
 export function isWorkspaceInput(input: unknown): input is z.infer<typeof WorkspaceInputSchema> {
   return WorkspaceInputSchema.safeParse(input).success;
 }
 
+/**
+ * Type guard to check if input matches repository input schema.
+ *
+ * @param input - Input to validate
+ * @returns True if input is valid repository input
+ */
 export function isRepositoryInput(input: unknown): input is z.infer<typeof RepositoryInputSchema> {
   return RepositoryInputSchema.safeParse(input).success;
 }
 
+/**
+ * Type guard to check if input matches branch input schema.
+ *
+ * @param input - Input to validate
+ * @returns True if input is valid branch input
+ */
 export function isBranchInput(input: unknown): input is z.infer<typeof BranchInputSchema> {
   return BranchInputSchema.safeParse(input).success;
 }
 
+/**
+ * Type guard to check if input matches pull request input schema.
+ *
+ * @param input - Input to validate
+ * @returns True if input is valid pull request input
+ */
 export function isPullRequestInput(input: unknown): input is z.infer<typeof PullRequestInputSchema> {
   return PullRequestInputSchema.safeParse(input).success;
 }

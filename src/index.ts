@@ -1,5 +1,25 @@
 #!/usr/bin/env node
 
+/**
+ * @fileoverview Main entry point for the Bitbucket MCP (Model Context Protocol) Server.
+ *
+ * This file orchestrates the initialization and management of a full-featured MCP server
+ * that enables Claude to interact with Bitbucket repositories through a standardized interface.
+ * The server provides comprehensive OAuth 2.0 authentication, rate limiting, error handling,
+ * and modular tool architecture for Bitbucket operations.
+ *
+ * Key features:
+ * - OAuth 2.0 authentication with automatic token refresh
+ * - Secure token storage with encryption
+ * - Rate limiting to respect Bitbucket API limits
+ * - Comprehensive error handling and retry logic
+ * - Modular tool architecture for maintainability
+ * - Full workspace, repository, branch, and pull request management
+ *
+ * @author Bitbucket MCP Team
+ * @version 1.0.0
+ */
+
 // Load environment variables from .env file
 import dotenv from 'dotenv';
 dotenv.config();
@@ -28,17 +48,63 @@ import {
   ToolHandler,
 } from './tools/index.js';
 
+/**
+ * Main MCP server class that orchestrates all Bitbucket operations.
+ *
+ * This class serves as the central coordinator for the Bitbucket MCP server, managing:
+ * - Server lifecycle (initialization, startup, shutdown)
+ * - Service orchestration (OAuth, HTTP client, token storage)
+ * - Tool module registration and delegation
+ * - Request routing and authentication enforcement
+ * - Error handling and logging
+ *
+ * The server implements a modular architecture where different categories of operations
+ * (OAuth, workspaces, repositories, branches, pull requests) are handled by specialized
+ * tool modules that extend the BaseTool class.
+ *
+ * @example
+ * ```typescript
+ * const server = new BitbucketMCPServer();
+ * await server.run();
+ * ```
+ */
 class BitbucketMCPServer {
+  /** The core MCP server instance that handles protocol communication */
   private server: Server;
+
+  /** HTTP client for making authenticated requests to Bitbucket API */
   private bitbucketClient?: BitbucketClient;
+
+  /** OAuth 2.0 service for authentication and token management */
   private oauthService?: BitbucketOAuthService;
+
+  /** Secure storage for OAuth tokens with encryption */
   private tokenStorage?: TokenStorage;
+
+  /** Array of tool modules that provide Bitbucket operations */
   private toolModules: BaseTool[] = [];
+
+  /** Map of tool names to their handler functions for quick lookup */
   private toolHandlers: Map<string, ToolHandler> = new Map();
+
+  /** Configuration manager for server and OAuth settings */
   private configManager: ConfigManager;
+
+  /** Flag indicating whether the server has completed initialization */
   private isInitialized = false;
+
+  /** Logger instance for structured logging throughout the server */
   private logger!: ReturnType<typeof createLogger>;
 
+  /**
+   * Constructs a new Bitbucket MCP Server instance.
+   *
+   * Initializes the core MCP server with basic capabilities and starts the
+   * asynchronous initialization of all required services. The server is not
+   * ready to handle requests until initialization completes.
+   *
+   * @throws {Error} If configuration validation fails or required environment variables are missing
+   */
   constructor() {
     this.server = new Server(
       {
@@ -57,6 +123,20 @@ class BitbucketMCPServer {
     this.initializeServices();
   }
 
+  /**
+   * Initializes all server services and validates configuration.
+   *
+   * This method performs the complete server initialization sequence:
+   * 1. Validates configuration against schema requirements
+   * 2. Initializes logging with appropriate level
+   * 3. Sets up error handling and rate limiting
+   * 4. Configures token storage (if enabled)
+   * 5. Initializes OAuth service and Bitbucket client
+   * 6. Registers all tool modules and their handlers
+   *
+   * @private
+   * @throws {Error} If any service fails to initialize or configuration is invalid
+   */
   private async initializeServices(): Promise<void> {
     try {
       // Validate configuration
@@ -146,6 +226,17 @@ class BitbucketMCPServer {
     }
   }
 
+  /**
+   * Initializes and registers all tool modules.
+   *
+   * Creates instances of each tool module category (OAuth, Workspace, Repository,
+   * Branch, and PullRequest tools) and collects their handler functions into a
+   * central registry for request routing. Validates that no duplicate tool names
+   * exist across modules.
+   *
+   * @private
+   * @throws {Error} If BitbucketClient or OAuth service are not initialized
+   */
   private async initializeToolModules(): Promise<void> {
     if (!this.bitbucketClient || !this.oauthService) {
       throw new Error('BitbucketClient or OAuth service not initialized');
@@ -186,6 +277,18 @@ class BitbucketMCPServer {
     });
   }
 
+  /**
+   * Sets up MCP protocol handlers for tool operations.
+   *
+   * Registers handlers for the two core MCP operations:
+   * - ListTools: Returns all available tools from registered modules
+   * - CallTool: Executes a specific tool with authentication and error handling
+   *
+   * The CallTool handler implements special logic for OAuth tools that don't
+   * require authentication and enforces authentication for all other tools.
+   *
+   * @private
+   */
   private setupToolHandlers(): void {
     this.server.setRequestHandler(ListToolsRequestSchema, async () => {
       try {
@@ -314,6 +417,17 @@ class BitbucketMCPServer {
     });
   }
 
+  /**
+   * Sanitizes tool arguments for safe logging.
+   *
+   * Removes sensitive information from tool arguments before logging to prevent
+   * credential exposure in log files. Scans for common sensitive field names
+   * and replaces their values with '[REDACTED]' placeholder.
+   *
+   * @private
+   * @param args - Tool arguments to sanitize
+   * @returns Sanitized arguments object safe for logging
+   */
   private sanitizeArgsForLogging(args: any): any {
     if (!args || typeof args !== 'object') {
       return args;
@@ -331,6 +445,20 @@ class BitbucketMCPServer {
     return sanitized;
   }
 
+  /**
+   * Starts the MCP server and begins listening for requests.
+   *
+   * This method:
+   * 1. Waits for initialization to complete
+   * 2. Creates a stdio transport for MCP communication
+   * 3. Connects the server to the transport
+   * 4. Sets up graceful shutdown handlers for SIGINT and SIGTERM
+   * 5. Performs cleanup on shutdown (stops rate limiter, etc.)
+   *
+   * The server runs indefinitely until a shutdown signal is received.
+   *
+   * @throws {Error} If server fails to start or connect to transport
+   */
   async run(): Promise<void> {
     try {
       // Wait for initialization to complete
@@ -387,7 +515,12 @@ class BitbucketMCPServer {
   }
 }
 
-// Handle uncaught errors
+/**
+ * Global error handlers for unhandled exceptions and promise rejections.
+ *
+ * These handlers ensure the process exits cleanly when encountering
+ * unexpected errors that could leave the server in an unstable state.
+ */
 process.on('uncaughtException', (error) => {
   console.error('Uncaught Exception:', error);
   process.exit(1);
@@ -398,7 +531,13 @@ process.on('unhandledRejection', (reason, promise) => {
   process.exit(1);
 });
 
-// Create and start the server
+/**
+ * Application entry point.
+ *
+ * Creates and starts the Bitbucket MCP server instance. The server will
+ * initialize all services, register tool handlers, and begin listening
+ * for MCP requests via stdio transport.
+ */
 const server = new BitbucketMCPServer();
 server.run().catch((error) => {
   console.error('Failed to start server:', error);
