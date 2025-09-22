@@ -154,12 +154,12 @@ export class RepositoryTools extends BaseTool {
     handlers.set('list_repositories', async (args: { workspaceSlug: string }): Promise<ToolResponse> => {
       try {
         const { workspaceSlug } = args;
-        
-        // Fetch all repositories in the specified workspace
-        const response = await this.client.getRepositories(workspaceSlug);
-        
-        // Return the repository list from the paginated response
-        return this.createSuccessResponse(response.values);
+
+        // Fetch all repositories in the specified workspace (all pages)
+        const repositories = await this.client.getAllRepositories(workspaceSlug);
+
+        // Return the complete repository list
+        return this.createSuccessResponse(repositories);
       } catch (error) {
         // Handle API errors and return standardized error response
         return this.createErrorResponse(error, 'list_repositories');

@@ -360,6 +360,167 @@ export class BitbucketClient {
   }
 
   // =============================================================================
+  // PAGINATION UTILITIES
+  // =============================================================================
+
+  /**
+   * Fetches all pages of a paginated API endpoint and returns combined results.
+   *
+   * This utility method automatically handles pagination by following the `next` links
+   * in Bitbucket API responses until all pages are retrieved. It includes safety
+   * mechanisms to prevent infinite loops and excessive API calls.
+   *
+   * @template T - The type of items being paginated
+   * @param endpoint - Initial API endpoint path (relative to base URL)
+   * @param params - Optional query parameters for the first request
+   * @param context - Optional request context for logging and rate limiting
+   * @param maxPages - Maximum number of pages to fetch (default: 50, prevents runaway pagination)
+   * @param maxItems - Maximum total items to fetch (default: 5000, prevents memory issues)
+   * @returns Promise resolving to array of all items across all pages
+   * @throws {Error} If pagination limits are exceeded
+   * @throws {AuthenticationError} If authentication fails
+   * @throws {RateLimitError} If rate limit is exceeded
+   */
+  async getAllPages<T>(
+    endpoint: string,
+    params?: Record<string, any>,
+    context?: Partial<RequestContext>,
+    maxPages: number = 50,
+    maxItems: number = 5000
+  ): Promise<T[]> {
+    const allItems: T[] = [];
+    let currentEndpoint = endpoint;
+    let currentParams = params;
+    let pageCount = 0;
+
+    this.logger.debug('Starting paginated fetch', {
+      operation: 'get_all_pages',
+      endpoint,
+      maxPages,
+      maxItems,
+    });
+
+    while (currentEndpoint && pageCount < maxPages) {
+      pageCount++;
+
+      try {
+        // Fetch current page
+        const response = await this.get<BitbucketApiResponse<T>>(
+          currentEndpoint,
+          currentParams,
+          {
+            ...context,
+            operationName: `${context?.operationName || 'paginated_fetch'}_page_${pageCount}`,
+          }
+        );
+
+        // Add items from current page
+        allItems.push(...response.values);
+
+        this.logger.debug('Fetched page', {
+          operation: 'get_all_pages',
+          page: pageCount,
+          itemsThisPage: response.values.length,
+          totalItemsSoFar: allItems.length,
+          hasNext: !!response.next,
+        });
+
+        // Check if we've hit the item limit
+        if (allItems.length >= maxItems) {
+          this.logger.warn('Hit maximum items limit during pagination', {
+            operation: 'get_all_pages',
+            maxItems,
+            actualItems: allItems.length,
+            endpoint,
+          });
+          return allItems.slice(0, maxItems);
+        }
+
+        // Check if there's a next page
+        if (!response.next) {
+          this.logger.debug('Pagination complete - no more pages', {
+            operation: 'get_all_pages',
+            totalPages: pageCount,
+            totalItems: allItems.length,
+            endpoint,
+          });
+          break;
+        }
+
+        // Parse next URL to extract endpoint and params for next iteration
+        const nextUrl = new URL(response.next);
+        currentEndpoint = nextUrl.pathname.replace('/2.0', ''); // Remove API version prefix
+        currentParams = Object.fromEntries(nextUrl.searchParams.entries());
+
+      } catch (error) {
+        this.logger.error('Error during paginated fetch', error, {
+          operation: 'get_all_pages',
+          page: pageCount,
+          endpoint: currentEndpoint,
+          totalItemsSoFar: allItems.length,
+        });
+        throw error;
+      }
+    }
+
+    // Check if we hit the page limit
+    if (pageCount >= maxPages) {
+      this.logger.warn('Hit maximum pages limit during pagination', {
+        operation: 'get_all_pages',
+        maxPages,
+        actualPages: pageCount,
+        totalItems: allItems.length,
+        endpoint,
+      });
+    }
+
+    this.logger.info('Pagination fetch completed', {
+      operation: 'get_all_pages',
+      totalPages: pageCount,
+      totalItems: allItems.length,
+      endpoint,
+    });
+
+    return allItems;
+  }
+
+  /**
+   * Fetches a single page with optional page size control.
+   *
+   * This method provides fine-grained control over pagination by fetching
+   * a specific page with a custom page size. Useful when you need to implement
+   * custom pagination logic or when you only need a specific subset of results.
+   *
+   * @template T - The type of items being paginated
+   * @param endpoint - API endpoint path (relative to base URL)
+   * @param page - Page number to fetch (1-based indexing)
+   * @param pageSize - Number of items per page (typically 10-100)
+   * @param params - Optional additional query parameters
+   * @param context - Optional request context for logging and rate limiting
+   * @returns Promise resolving to paginated response for the specified page
+   * @throws {AuthenticationError} If authentication fails
+   * @throws {RateLimitError} If rate limit is exceeded
+   */
+  async getPage<T>(
+    endpoint: string,
+    page: number = 1,
+    pageSize: number = 50,
+    params?: Record<string, any>,
+    context?: Partial<RequestContext>
+  ): Promise<BitbucketApiResponse<T>> {
+    const paginationParams = {
+      page: page.toString(),
+      pagelen: pageSize.toString(),
+      ...params,
+    };
+
+    return this.get<BitbucketApiResponse<T>>(endpoint, paginationParams, {
+      ...context,
+      operationName: `${context?.operationName || 'get_page'}_page_${page}`,
+    });
+  }
+
+  // =============================================================================
   // WORKSPACE API METHODS
   // =============================================================================
 
@@ -373,6 +534,22 @@ export class BitbucketClient {
   async getWorkspaces(): Promise<BitbucketApiResponse<Workspace>> {
     return this.get<BitbucketApiResponse<Workspace>>('/workspaces', undefined, {
       operationName: 'get_workspaces',
+    });
+  }
+
+  /**
+   * Retrieves all workspaces accessible to the authenticated user (all pages).
+   *
+   * This method automatically handles pagination to return all workspaces
+   * across multiple pages. Use this when you need a complete list of workspaces.
+   *
+   * @returns Promise resolving to array of all workspaces
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If API request fails
+   */
+  async getAllWorkspaces(): Promise<Workspace[]> {
+    return this.getAllPages<Workspace>('/workspaces', undefined, {
+      operationName: 'get_all_workspaces',
     });
   }
 
@@ -405,6 +582,29 @@ export class BitbucketClient {
   async getRepositories(workspaceSlug: string): Promise<BitbucketApiResponse<Repository>> {
     return this.get<BitbucketApiResponse<Repository>>(`/repositories/${workspaceSlug}`, undefined, {
       operationName: 'get_repositories',
+    });
+  }
+
+  /**
+   * Retrieves all repositories in a workspace (all pages).
+   *
+   * This method automatically handles pagination to return all repositories
+   * across multiple pages. Use this when you need a complete list of repositories.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @returns Promise resolving to array of all repositories
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If workspace not found or request fails
+   */
+  async getAllRepositories(workspaceSlug: string): Promise<Repository[]> {
+    // Try without role parameter to get all accessible repositories
+    const params = {
+      sort: 'created_on',
+      pagelen: '100', // Use larger page size to reduce API calls
+    };
+
+    return this.getAllPages<Repository>(`/repositories/${workspaceSlug}`, params, {
+      operationName: 'get_all_repositories',
     });
   }
 
@@ -479,6 +679,24 @@ export class BitbucketClient {
   }
 
   /**
+   * Retrieves all branches in a repository (all pages).
+   *
+   * This method automatically handles pagination to return all branches
+   * across multiple pages. Use this when you need a complete list of branches.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @returns Promise resolving to array of all branches
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
+  async getAllBranches(workspaceSlug: string, repoSlug: string): Promise<Branch[]> {
+    return this.getAllPages<Branch>(`/repositories/${workspaceSlug}/${repoSlug}/refs/branches`, undefined, {
+      operationName: 'get_all_branches',
+    });
+  }
+
+  /**
    * Retrieves details for a specific branch.
    *
    * @param workspaceSlug - Unique identifier for the workspace
@@ -548,6 +766,25 @@ export class BitbucketClient {
   async getPullRequests(workspaceSlug: string, repoSlug: string, params?: Record<string, string>): Promise<BitbucketApiResponse<PullRequest>> {
     return this.get<BitbucketApiResponse<PullRequest>>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests`, params, {
       operationName: 'get_pull_requests',
+    });
+  }
+
+  /**
+   * Retrieves all pull requests for a repository with optional filtering (all pages).
+   *
+   * This method automatically handles pagination to return all pull requests
+   * across multiple pages. Use this when you need a complete list of pull requests.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param params - Optional query parameters for filtering (e.g., state)
+   * @returns Promise resolving to array of all pull requests
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
+  async getAllPullRequests(workspaceSlug: string, repoSlug: string, params?: Record<string, string>): Promise<PullRequest[]> {
+    return this.getAllPages<PullRequest>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests`, params, {
+      operationName: 'get_all_pull_requests',
     });
   }
 
@@ -694,6 +931,25 @@ export class BitbucketClient {
   async getComments(workspaceSlug: string, repoSlug: string, pullRequestId: number): Promise<BitbucketApiResponse<Comment>> {
     return this.get<BitbucketApiResponse<Comment>>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests/${pullRequestId}/comments`, undefined, {
       operationName: 'get_comments',
+    });
+  }
+
+  /**
+   * Retrieves all comments for a pull request (all pages).
+   *
+   * This method automatically handles pagination to return all comments
+   * across multiple pages. Use this when you need a complete list of comments.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param pullRequestId - Numeric ID of the pull request
+   * @returns Promise resolving to array of all comments
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If pull request not found or request fails
+   */
+  async getAllComments(workspaceSlug: string, repoSlug: string, pullRequestId: number): Promise<Comment[]> {
+    return this.getAllPages<Comment>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests/${pullRequestId}/comments`, undefined, {
+      operationName: 'get_all_comments',
     });
   }
 

@@ -148,9 +148,9 @@ export class BranchTools extends BaseTool {
     handlers.set('list_branches', async (args: { workspaceSlug: string; repoSlug: string }): Promise<ToolResponse> => {
       try {
         const { workspaceSlug, repoSlug } = args;
-        // Fetch all branches from the repository
-        const response = await this.client.getBranches(workspaceSlug, repoSlug);
-        return this.createSuccessResponse(response.values);
+        // Fetch all branches from the repository (all pages)
+        const branches = await this.client.getAllBranches(workspaceSlug, repoSlug);
+        return this.createSuccessResponse(branches);
       } catch (error) {
         return this.createErrorResponse(error, 'list_branches');
       }
