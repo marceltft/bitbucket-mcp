@@ -300,9 +300,9 @@ export class PullRequestTools extends BaseTool {
         if (state) {
           params.state = state; // Filter by specific PR state (OPEN, MERGED, etc.)
         }
-        // Fetch pull requests with optional filtering
-        const response = await this.client.getPullRequests(workspaceSlug, repoSlug, params);
-        return this.createSuccessResponse(response.values);
+        // Fetch all pull requests with optional filtering (all pages)
+        const pullRequests = await this.client.getAllPullRequests(workspaceSlug, repoSlug, params);
+        return this.createSuccessResponse(pullRequests);
       } catch (error) {
         return this.createErrorResponse(error, 'list_pull_requests');
       }
@@ -539,9 +539,9 @@ export class PullRequestTools extends BaseTool {
     }): Promise<ToolResponse> => {
       try {
         const { workspaceSlug, repoSlug, pullRequestId } = args;
-        // Retrieve all comments for the specified pull request
-        const response = await this.client.getComments(workspaceSlug, repoSlug, pullRequestId);
-        return this.createSuccessResponse(response.values);
+        // Retrieve all comments for the specified pull request (all pages)
+        const comments = await this.client.getAllComments(workspaceSlug, repoSlug, pullRequestId);
+        return this.createSuccessResponse(comments);
       } catch (error) {
         return this.createErrorResponse(error, 'get_comments');
       }

@@ -594,6 +594,8 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
                 this.isConnecting = false;
                 this.expandedEntries = new Set();
                 this.allExpanded = false;
+                this.reconnectCountdown = 0;
+                this.countdownInterval = null;
                 this.filters = {
                     level: '',
                     operation: '',
@@ -717,6 +719,7 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
             reconnect() {
                 if (this.isConnecting) return;
 
+                this.clearCountdown();
                 this.isConnecting = true;
                 this.reconnectBtn.disabled = true;
                 this.reconnectIcon.textContent = '⏳';
@@ -739,6 +742,53 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
                 }, 500);
             }
 
+            startReconnectCountdown(seconds) {
+                this.reconnectCountdown = seconds;
+                this.clearCountdown();
+
+                // Update status to show countdown
+                this.updateConnectionStatus();
+
+                this.countdownInterval = setInterval(() => {
+                    this.reconnectCountdown--;
+                    this.updateConnectionStatus();
+
+                    if (this.reconnectCountdown <= 0) {
+                        this.clearCountdown();
+                        if (!this.isConnecting && (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING)) {
+                            this.addLogEntry({
+                                level: 'info',
+                                timestamp: new Date().toISOString(),
+                                message: 'Attempting automatic reconnection...',
+                                operation: 'websocket'
+                            });
+                            this.connect();
+                        }
+                    }
+                }, 1000);
+            }
+
+            clearCountdown() {
+                if (this.countdownInterval) {
+                    clearInterval(this.countdownInterval);
+                    this.countdownInterval = null;
+                }
+                this.reconnectCountdown = 0;
+            }
+
+            updateConnectionStatus() {
+                if (this.reconnectCountdown > 0) {
+                    this.connectionStatus.className = 'status-indicator bg-yellow-500';
+                    this.connectionText.textContent = 'Reconnecting in ' + this.reconnectCountdown + 's';
+                } else if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+                    this.connectionStatus.className = 'status-indicator bg-green-500';
+                    this.connectionText.textContent = 'Connected';
+                } else {
+                    this.connectionStatus.className = 'status-indicator bg-red-500';
+                    this.connectionText.textContent = 'Disconnected';
+                }
+            }
+
             connect() {
                 const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
                 const wsUrl = \`\${protocol}//\${window.location.host}\`;
@@ -746,7 +796,8 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
                 this.ws = new WebSocket(wsUrl);
 
                 this.ws.onopen = () => {
-                    this.setConnectionStatus(true);
+                    this.clearCountdown();
+                    this.updateConnectionStatus();
                     this.isConnecting = false;
                     this.reconnectBtn.disabled = false;
                     this.reconnectIcon.textContent = '🔄';
@@ -769,7 +820,7 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
                 };
 
                 this.ws.onclose = () => {
-                    this.setConnectionStatus(false);
+                    this.updateConnectionStatus();
                     this.isConnecting = false;
                     this.reconnectBtn.disabled = false;
                     this.reconnectIcon.textContent = '🔄';
@@ -777,17 +828,19 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
                     this.addLogEntry({
                         level: 'warn',
                         timestamp: new Date().toISOString(),
-                        message: 'Disconnected from log stream. Attempting to reconnect...',
+                        message: 'Disconnected from log stream. Will attempt to reconnect in 10 seconds...',
                         operation: 'websocket'
                     });
 
-                    // Attempt to reconnect after 3 seconds unless manually triggered
+                    // Start countdown and reconnect after 10 seconds
                     if (!this.isConnecting) {
-                        setTimeout(() => {
-                            if (!this.isConnecting && this.ws && this.ws.readyState === WebSocket.CLOSED) {
-                                this.connect();
-                            }
-                        }, 3000);
+                        this.addLogEntry({
+                            level: 'info',
+                            timestamp: new Date().toISOString(),
+                            message: 'Starting automatic reconnection countdown...',
+                            operation: 'websocket'
+                        });
+                        this.startReconnectCountdown(10);
                     }
                 };
 
@@ -806,15 +859,6 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
                 };
             }
 
-            setConnectionStatus(connected) {
-                if (connected) {
-                    this.connectionStatus.className = 'status-indicator bg-green-500';
-                    this.connectionText.textContent = 'Connected';
-                } else {
-                    this.connectionStatus.className = 'status-indicator bg-red-500';
-                    this.connectionText.textContent = 'Disconnected';
-                }
-            }
 
             handleMessage(data) {
                 switch (data.type) {

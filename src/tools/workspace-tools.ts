@@ -91,20 +91,20 @@ export class WorkspaceTools extends BaseTool {
     handlers.set('list_workspaces', async (args: any): Promise<ToolResponse> => {
       return this.createToolResponse(
         async () => {
-          // Fetch all workspaces accessible to the authenticated user
-          const response = await this.client.getWorkspaces();
-          
-          // Return structured response with workspace data and metadata
+          // Fetch all workspaces accessible to the authenticated user (all pages)
+          const workspaces = await this.client.getAllWorkspaces();
+
+          // Return structured response with complete workspace data
           return {
-            workspaces: response.values,
-            count: response.values.length,
-            page: response.page,
-            size: response.size,
+            workspaces: workspaces,
+            count: workspaces.length,
+            page: 1,
+            size: workspaces.length,
           };
         },
         {
           toolName: 'list_workspaces',
-          operationName: 'get_workspaces',
+          operationName: 'get_all_workspaces',
           args,
         }
       );
