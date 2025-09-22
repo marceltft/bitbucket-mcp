@@ -1,0 +1,46 @@
+{
+  "name": "bitbucket-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for Bitbucket API integration, focused on pull request operations",
+  "main": "dist/index.js",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "start": "node dist/index.js",
+    "lint": "eslint src/**/*.ts",
+    "test": "jest"
+  },
+  "keywords": [
+    "mcp",
+    "bitbucket",
+    "api",
+    "pull-requests"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "axios": "^1.7.0",
+    "bottleneck": "^2.19.5",
+    "crypto-js": "^4.2.0",
+    "dotenv": "^17.2.2",
+    "pino": "^9.10.0",
+    "simple-oauth2": "^5.0.0",
+    "winston": "^3.17.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/crypto-js": "^4.2.2",
+    "@types/node": "^20.0.0",
+    "@types/simple-oauth2": "^5.0.7",
+    "@typescript-eslint/eslint-plugin": "^7.0.0",
+    "@typescript-eslint/parser": "^7.0.0",
+    "eslint": "^8.57.0",
+    "jest": "^29.7.0",
+    "typescript": "^5.4.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
