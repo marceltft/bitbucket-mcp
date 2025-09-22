@@ -38,7 +38,7 @@ import { createLogger, getTransportManager, gracefulShutdown as loggerShutdown }
 import { createErrorHandler } from './error-handler.js';
 import { createRateLimiter } from './rate-limiter.js';
 import { ConfigManager, getConfig } from './config.js';
-import { createWebLogViewer, type WebLogViewer } from './web-log-viewer.js';
+import { WebServer } from './web-server.js';
 import {
   OAuthTools,
   WorkspaceTools,
@@ -97,8 +97,8 @@ class BitbucketMCPServer {
   /** Logger instance for structured logging throughout the server */
   private logger!: ReturnType<typeof createLogger>;
 
-  /** Web log viewer for real-time log monitoring */
-  private webLogViewer?: WebLogViewer;
+  /** Unified web server for OAuth callbacks and log viewer */
+  private webServer?: WebServer;
 
   /**
    * Constructs a new Bitbucket MCP Server instance.
@@ -193,10 +193,8 @@ class BitbucketMCPServer {
       // Initialize Bitbucket client
       this.bitbucketClient = new BitbucketClient(this.oauthService);
 
-      // Initialize web log viewer if enabled
-      if (serverConfig.logging.enableLogViewer) {
-        await this.initializeWebLogViewer();
-      }
+      // Initialize unified web server (for OAuth callbacks and log viewer)
+      await this.initializeWebServer();
 
       // Initialize tool modules
       await this.initializeToolModules();
@@ -245,34 +243,64 @@ class BitbucketMCPServer {
    *
    * @private
    */
-  private async initializeWebLogViewer(): Promise<void> {
+  private async initializeWebServer(): Promise<void> {
     try {
       const serverConfig = this.configManager.getServerConfig();
       const transportManager = getTransportManager();
-      
+
       if (!transportManager) {
-        this.logger.warn('Transport manager not available for web log viewer');
+        this.logger.warn('Transport manager not available for web server');
         return;
       }
 
-      this.webLogViewer = createWebLogViewer({
+      this.webServer = new WebServer({
         port: serverConfig.port,
-        enabled: serverConfig.logging.enableLogViewer,
+        enabled: true,
+        enableOAuthCallback: true,
+        enableLogViewer: serverConfig.logging.enableLogViewer,
         basePath: '',
       }, transportManager);
 
-      await this.webLogViewer.start();
-      
-      this.logger.info('Web log viewer initialized', {
-        operation: 'web_log_viewer_init',
+      // Set up OAuth callback URL provider and handler
+      if (this.oauthService) {
+        this.oauthService.setCallbackUrlProvider(() => this.webServer!.getOAuthCallbackUrl());
+
+        this.webServer.setOAuthCallbackHandler(async (code: string, state: string, error?: string) => {
+          if (error) {
+            this.logger.warn('OAuth callback received error', {
+              error,
+              operation: 'oauth_callback_error',
+            });
+            return;
+          }
+
+          try {
+            const tokenInfo = await this.oauthService!.exchangeCodeForToken(code);
+            this.logger.info('OAuth token exchange successful', {
+              operation: 'oauth_token_exchange_success',
+              hasRefreshToken: !!tokenInfo.refreshToken,
+            });
+          } catch (error) {
+            this.logger.error('Failed to exchange OAuth code for token', error, {
+              operation: 'oauth_token_exchange_error',
+            });
+          }
+        });
+      }
+
+      await this.webServer.start();
+
+      this.logger.info('Unified web server initialized', {
+        operation: 'web_server_init',
         port: serverConfig.port,
-        url: `http://localhost:${serverConfig.port}`,
+        logViewerUrl: this.webServer.getLogViewerUrl(),
+        oauthCallbackUrl: this.webServer.getOAuthCallbackUrl(),
       });
     } catch (error) {
-      this.logger.error('Failed to initialize web log viewer', error, {
-        operation: 'web_log_viewer_init_error',
+      this.logger.error('Failed to initialize web server', error, {
+        operation: 'web_server_init_error',
       });
-      // Don't fail server startup if web log viewer fails
+      // Don't fail server startup if web server fails
     }
   }
 
@@ -532,10 +560,10 @@ class BitbucketMCPServer {
         });
 
         try {
-          // Stop web log viewer
-          if (this.webLogViewer) {
-            await this.webLogViewer.stop();
-            this.logger.info('Web log viewer stopped');
+          // Stop unified web server
+          if (this.webServer) {
+            await this.webServer.stop();
+            this.logger.info('Unified web server stopped');
           }
 
           // Perform cleanup
