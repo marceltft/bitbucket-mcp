@@ -2,22 +2,70 @@ import Bottleneck from 'bottleneck';
 import { getLogger } from './logger.js';
 import { RateLimitError } from './types.js';
 
+/**
+ * Configuration interface for rate limiting parameters.
+ * Uses token bucket algorithm to control API request rates.
+ */
 export interface RateLimitConfig {
+  /** Maximum number of concurrent requests */
   maxConcurrent: number;
+  /** Minimum time between requests in milliseconds */
   minTime: number;
+  /** Initial number of tokens in the bucket for burst requests */
   reservoir: number;
+  /** Number of tokens to add to the bucket during each refresh */
   reservoirRefreshAmount: number;
+  /** Interval in milliseconds for token replenishment */
   reservoirRefreshInterval: number;
 }
 
+/**
+ * Statistics about rate limiter operation and queue status.
+ */
 export interface RateLimitStats {
+  /** Number of requests waiting in queue */
   queued: number;
+  /** Number of requests currently being processed */
   running: number;
+  /** Total number of successfully completed requests */
   done: number;
+  /** Total number of failed requests */
   failed: number;
+  /** Suggested retry delay in milliseconds when rate limited */
   retryAfter?: number;
 }
 
+/**
+ * Rate limiter implementation using Bottleneck library.
+ *
+ * Provides intelligent rate limiting for Bitbucket API requests using a combination
+ * of concurrent request limiting and token bucket algorithm. Prevents API quota
+ * exhaustion while maintaining optimal throughput.
+ *
+ * Features:
+ * - Concurrent request limiting
+ * - Token bucket algorithm for burst capacity
+ * - Automatic queue management
+ * - Detailed statistics and monitoring
+ * - Error handling and retry logic
+ * - Event-based logging integration
+ *
+ * @example
+ * ```typescript
+ * const rateLimiter = new RateLimiter({
+ *   maxConcurrent: 10,
+ *   minTime: 100,
+ *   reservoir: 100,
+ *   reservoirRefreshAmount: 50,
+ *   reservoirRefreshInterval: 60000
+ * });
+ *
+ * await rateLimiter.execute(
+ *   () => apiClient.get('/repositories'),
+ *   { operationName: 'list_repositories', toolName: 'repository_tools' }
+ * );
+ * ```
+ */
 export class RateLimiter {
   private logger = getLogger();
   private limiter: Bottleneck;
@@ -45,7 +93,31 @@ export class RateLimiter {
   }
 
   /**
-   * Execute a function with rate limiting
+   * Execute a function with rate limiting applied.
+   *
+   * Queues the operation according to rate limiting constraints and executes it
+   * when resources are available. Provides detailed logging and error handling.
+   *
+   * @template T - Return type of the operation
+   * @param operation - Async function to execute with rate limiting
+   * @param context - Execution context for logging and prioritization
+   * @param context.operationName - Human-readable operation name for logging
+   * @param context.toolName - Optional tool name for categorized logging
+   * @param context.priority - Optional priority (1-10, higher = more important)
+   * @returns Promise resolving to the operation result
+   * @throws {RateLimitError} When rate limits are exceeded
+   *
+   * @example
+   * ```typescript
+   * const result = await rateLimiter.execute(
+   *   () => fetch('/api/repositories'),
+   *   {
+   *     operationName: 'fetch_repositories',
+   *     toolName: 'repository_tools',
+   *     priority: 7
+   *   }
+   * );
+   * ```
    */
   async execute<T>(
     operation: () => Promise<T>,

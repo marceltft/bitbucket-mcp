@@ -34,10 +34,11 @@ import {
 import { BitbucketClient } from './bitbucket-client.js';
 import { BitbucketOAuthService } from './oauth-service.js';
 import { TokenStorage } from './token-storage.js';
-import { createLogger } from './logger.js';
+import { createLogger, getTransportManager, gracefulShutdown as loggerShutdown } from './logger.js';
 import { createErrorHandler } from './error-handler.js';
 import { createRateLimiter } from './rate-limiter.js';
 import { ConfigManager, getConfig } from './config.js';
+import { createWebLogViewer, type WebLogViewer } from './web-log-viewer.js';
 import {
   OAuthTools,
   WorkspaceTools,
@@ -96,6 +97,9 @@ class BitbucketMCPServer {
   /** Logger instance for structured logging throughout the server */
   private logger!: ReturnType<typeof createLogger>;
 
+  /** Web log viewer for real-time log monitoring */
+  private webLogViewer?: WebLogViewer;
+
   /**
    * Constructs a new Bitbucket MCP Server instance.
    *
@@ -150,11 +154,12 @@ class BitbucketMCPServer {
       const serverConfig = this.configManager.getServerConfig();
       const oauthConfig = this.configManager.getOAuthConfig();
 
-      // Initialize logger
+      // Initialize logger with transport configuration
       this.logger = createLogger({
         level: serverConfig.logLevel,
         service: 'bitbucket-mcp',
         version: '1.0.0',
+        logging: serverConfig.logging,
       });
 
       this.logger.info('Initializing Bitbucket MCP Server', {
@@ -187,6 +192,11 @@ class BitbucketMCPServer {
 
       // Initialize Bitbucket client
       this.bitbucketClient = new BitbucketClient(this.oauthService);
+
+      // Initialize web log viewer if enabled
+      if (serverConfig.logging.enableLogViewer) {
+        await this.initializeWebLogViewer();
+      }
 
       // Initialize tool modules
       await this.initializeToolModules();
@@ -223,6 +233,46 @@ class BitbucketMCPServer {
       }
       
       process.exit(1);
+    }
+  }
+
+  /**
+   * Initialize the web log viewer if enabled.
+   *
+   * Creates and starts the Express server with WebSocket support for real-time
+   * log streaming. Integrates with the logger's transport manager to receive
+   * log entries in real-time.
+   *
+   * @private
+   */
+  private async initializeWebLogViewer(): Promise<void> {
+    try {
+      const serverConfig = this.configManager.getServerConfig();
+      const transportManager = getTransportManager();
+      
+      if (!transportManager) {
+        this.logger.warn('Transport manager not available for web log viewer');
+        return;
+      }
+
+      this.webLogViewer = createWebLogViewer({
+        port: serverConfig.port,
+        enabled: serverConfig.logging.enableLogViewer,
+        basePath: '',
+      }, transportManager);
+
+      await this.webLogViewer.start();
+      
+      this.logger.info('Web log viewer initialized', {
+        operation: 'web_log_viewer_init',
+        port: serverConfig.port,
+        url: `http://localhost:${serverConfig.port}`,
+      });
+    } catch (error) {
+      this.logger.error('Failed to initialize web log viewer', error, {
+        operation: 'web_log_viewer_init_error',
+      });
+      // Don't fail server startup if web log viewer fails
     }
   }
 
@@ -482,19 +532,23 @@ class BitbucketMCPServer {
         });
 
         try {
+          // Stop web log viewer
+          if (this.webLogViewer) {
+            await this.webLogViewer.stop();
+            this.logger.info('Web log viewer stopped');
+          }
+
           // Perform cleanup
           const rateLimiter = await import('./rate-limiter.js').then(m => m.getRateLimiter());
           await rateLimiter.stop();
           
-          this.logger.info('Server shutdown complete', {
-            operation: 'server_shutdown_complete',
-          });
+          // Close logger and transports
+          await loggerShutdown();
           
+          console.log('Server shutdown complete');
           process.exit(0);
         } catch (error) {
-          this.logger.error('Error during shutdown', error, {
-            operation: 'server_shutdown_error',
-          });
+          console.error('Error during shutdown:', error);
           process.exit(1);
         }
       };
