@@ -13,11 +13,30 @@ const EnvironmentSchema = z.object({
   MCP_SERVER_PORT: z.string().regex(/^\d+$/, 'MCP_SERVER_PORT must be a number').transform(Number).pipe(z.number().int().min(1).max(65535)).optional(),
   LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug']).optional(),
   
-  // Rate Limiting Configuration
+  // Logging Configuration - Multi-transport logging system with web viewer
+  /** Enable real-time web log viewer interface (default: true) */
+  ENABLE_LOG_VIEWER: z.string().transform(val => val === 'true').pipe(z.boolean()).optional(),
+  /** Enable console logging output with pretty formatting (default: true) */
+  ENABLE_CONSOLE_LOGGING: z.string().transform(val => val === 'true').pipe(z.boolean()).optional(),
+  /** Enable file logging output in JSON format (default: false) */
+  ENABLE_FILE_LOGGING: z.string().transform(val => val === 'true').pipe(z.boolean()).optional(),
+  /** Path for log file when file logging is enabled (default: ./logs/bitbucket-mcp.log) */
+  LOG_FILE_PATH: z.string().optional(),
+  /** Maximum number of log entries to keep in memory for web viewer (default: 1000) */
+  LOG_VIEWER_MAX_ENTRIES: z.string().regex(/^\d+$/, 'LOG_VIEWER_MAX_ENTRIES must be a number').transform(Number).pipe(z.number().int().min(10)).optional(),
+  /** Enable structured logging with additional metadata (default: true) */
+  ENABLE_STRUCTURED_LOGGING: z.string().transform(val => val === 'true').pipe(z.boolean()).optional(),
+  
+  // Rate Limiting Configuration - Controls API request throttling to respect Bitbucket limits
+  /** Maximum number of concurrent requests to Bitbucket API (default: 10) */
   RATE_LIMIT_MAX_CONCURRENT: z.string().regex(/^\d+$/, 'RATE_LIMIT_MAX_CONCURRENT must be a number').transform(Number).pipe(z.number().int().min(1)).optional(),
+  /** Minimum time between requests in milliseconds (default: 100) */
   RATE_LIMIT_MIN_TIME: z.string().regex(/^\d+$/, 'RATE_LIMIT_MIN_TIME must be a number').transform(Number).pipe(z.number().int().min(0)).optional(),
+  /** Request reservoir size for burst capacity (default: 100) */
   RATE_LIMIT_RESERVOIR: z.string().regex(/^\d+$/, 'RATE_LIMIT_RESERVOIR must be a number').transform(Number).pipe(z.number().int().min(1)).optional(),
+  /** Amount to refill reservoir periodically (default: 100) */
   RATE_LIMIT_RESERVOIR_REFRESH_AMOUNT: z.string().regex(/^\d+$/, 'RATE_LIMIT_RESERVOIR_REFRESH_AMOUNT must be a number').transform(Number).pipe(z.number().int().min(1)).optional(),
+  /** Reservoir refresh interval in milliseconds (default: 60000) */
   RATE_LIMIT_RESERVOIR_REFRESH_INTERVAL: z.string().regex(/^\d+$/, 'RATE_LIMIT_RESERVOIR_REFRESH_INTERVAL must be a number').transform(Number).pipe(z.number().int().min(1000)).optional(),
   
   // Token Storage Configuration
@@ -30,6 +49,24 @@ const EnvironmentSchema = z.object({
 
 type Environment = z.infer<typeof EnvironmentSchema>;
 
+/**
+ * Singleton configuration manager for the Bitbucket MCP server.
+ *
+ * Handles environment variable validation, configuration parsing, and provides
+ * type-safe access to server configuration including OAuth credentials, logging
+ * settings, rate limiting parameters, and token storage options.
+ *
+ * The manager validates all environment variables on initialization and provides
+ * convenient methods for accessing different configuration sections. It also
+ * supports runtime updates for OAuth tokens and configuration validation.
+ *
+ * @example
+ * ```typescript
+ * const config = ConfigManager.getInstance();
+ * const serverConfig = config.getServerConfig();
+ * const oauthConfig = config.getOAuthConfig();
+ * ```
+ */
 export class ConfigManager {
   private static instance: ConfigManager;
   private config!: ServerConfig;
@@ -58,6 +95,12 @@ export class ConfigManager {
         BITBUCKET_REFRESH_TOKEN: process.env.BITBUCKET_REFRESH_TOKEN,
         MCP_SERVER_PORT: process.env.MCP_SERVER_PORT,
         LOG_LEVEL: process.env.LOG_LEVEL,
+        ENABLE_LOG_VIEWER: process.env.ENABLE_LOG_VIEWER,
+        ENABLE_CONSOLE_LOGGING: process.env.ENABLE_CONSOLE_LOGGING,
+        ENABLE_FILE_LOGGING: process.env.ENABLE_FILE_LOGGING,
+        LOG_FILE_PATH: process.env.LOG_FILE_PATH,
+        LOG_VIEWER_MAX_ENTRIES: process.env.LOG_VIEWER_MAX_ENTRIES,
+        ENABLE_STRUCTURED_LOGGING: process.env.ENABLE_STRUCTURED_LOGGING,
         RATE_LIMIT_MAX_CONCURRENT: process.env.RATE_LIMIT_MAX_CONCURRENT,
         RATE_LIMIT_MIN_TIME: process.env.RATE_LIMIT_MIN_TIME,
         RATE_LIMIT_RESERVOIR: process.env.RATE_LIMIT_RESERVOIR,
@@ -84,6 +127,14 @@ export class ConfigManager {
     const serverConfigInput = {
       port: this.environment.MCP_SERVER_PORT,
       logLevel: this.environment.LOG_LEVEL,
+      logging: {
+        enableLogViewer: this.environment.ENABLE_LOG_VIEWER,
+        enableConsoleLogging: this.environment.ENABLE_CONSOLE_LOGGING,
+        enableFileLogging: this.environment.ENABLE_FILE_LOGGING,
+        logFilePath: this.environment.LOG_FILE_PATH,
+        logViewerMaxEntries: this.environment.LOG_VIEWER_MAX_ENTRIES,
+        enableStructuredLogging: this.environment.ENABLE_STRUCTURED_LOGGING,
+      },
       rateLimit: {
         maxConcurrent: this.environment.RATE_LIMIT_MAX_CONCURRENT,
         minTime: this.environment.RATE_LIMIT_MIN_TIME,

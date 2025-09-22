@@ -34,10 +34,18 @@ import {
 import { BitbucketClient } from './bitbucket-client.js';
 import { BitbucketOAuthService } from './oauth-service.js';
 import { TokenStorage } from './token-storage.js';
-import { createLogger } from './logger.js';
+import { createLogger, getTransportManager, gracefulShutdown as loggerShutdown } from './logger.js';
 import { createErrorHandler } from './error-handler.js';
 import { createRateLimiter } from './rate-limiter.js';
 import { ConfigManager, getConfig } from './config.js';
+import { WebServer } from './web-server.js';
+import { OAuthWebService } from './web-oauth.js';
+import { WebLogViewerService, createWebLogViewerService } from './web-log-viewer.js';
+import type {
+  WebServerConfig,
+  OAuthServiceConfig,
+  LogViewerServiceConfig,
+} from './web-interfaces.js';
 import {
   OAuthTools,
   WorkspaceTools,
@@ -96,6 +104,15 @@ class BitbucketMCPServer {
   /** Logger instance for structured logging throughout the server */
   private logger!: ReturnType<typeof createLogger>;
 
+  /** Modular web server for OAuth callbacks and log viewer */
+  private webServer?: WebServer;
+
+  /** OAuth web service for authentication callbacks */
+  private oauthWebService?: OAuthWebService;
+
+  /** Log viewer web service for real-time log monitoring */
+  private logViewerService?: WebLogViewerService;
+
   /**
    * Constructs a new Bitbucket MCP Server instance.
    *
@@ -150,11 +167,12 @@ class BitbucketMCPServer {
       const serverConfig = this.configManager.getServerConfig();
       const oauthConfig = this.configManager.getOAuthConfig();
 
-      // Initialize logger
+      // Initialize logger with transport configuration
       this.logger = createLogger({
         level: serverConfig.logLevel,
         service: 'bitbucket-mcp',
         version: '1.0.0',
+        logging: serverConfig.logging,
       });
 
       this.logger.info('Initializing Bitbucket MCP Server', {
@@ -187,6 +205,9 @@ class BitbucketMCPServer {
 
       // Initialize Bitbucket client
       this.bitbucketClient = new BitbucketClient(this.oauthService);
+
+      // Initialize unified web server (for OAuth callbacks and log viewer)
+      await this.initializeWebServer();
 
       // Initialize tool modules
       await this.initializeToolModules();
@@ -223,6 +244,125 @@ class BitbucketMCPServer {
       }
       
       process.exit(1);
+    }
+  }
+
+  /**
+   * Initialize the modular web server and its services.
+   *
+   * Creates and configures the web server with pluggable service modules
+   * for OAuth callbacks and log viewing. Each service is initialized
+   * independently and registered with the main web server.
+   *
+   * @private
+   */
+  private async initializeWebServer(): Promise<void> {
+    try {
+      const serverConfig = this.configManager.getServerConfig();
+      const transportManager = getTransportManager();
+
+      // Create web server configuration
+      const webServerConfig: WebServerConfig = {
+        port: serverConfig.port,
+        enabled: true,
+        basePath: '',
+        enableCors: false,
+        security: {
+          enabled: true,
+          customHeaders: {
+            'Server': 'Bitbucket-MCP-Server/1.0.0',
+          },
+        },
+      };
+
+      // Create the main web server
+      this.webServer = new WebServer(webServerConfig);
+
+      // Create and register OAuth service
+      const oauthConfig: OAuthServiceConfig = {
+        enabled: true,
+        paths: {
+          callback: '/callback',
+          success: '/oauth/success',
+          error: '/oauth/error',
+        },
+      };
+
+      this.oauthWebService = new OAuthWebService(oauthConfig);
+
+      // Set up OAuth callback handler
+      if (this.oauthService) {
+        this.oauthWebService.setCallbackHandler(async (code: string, state: string, error?: string) => {
+          if (error) {
+            this.logger.warn('OAuth callback received error', {
+              error,
+              operation: 'oauth_callback_error',
+            });
+            return;
+          }
+
+          try {
+            const tokenInfo = await this.oauthService!.exchangeCodeForToken(code);
+            this.logger.info('OAuth token exchange successful', {
+              operation: 'oauth_token_exchange_success',
+              hasRefreshToken: !!tokenInfo.refreshToken,
+            });
+          } catch (error) {
+            this.logger.error('Failed to exchange OAuth code for token', error, {
+              operation: 'oauth_token_exchange_error',
+            });
+          }
+        });
+
+        // Set up OAuth callback URL provider
+        this.oauthService.setCallbackUrlProvider(() => this.webServer!.getOAuthCallbackUrl());
+      }
+
+      this.webServer.registerService(this.oauthWebService);
+
+      // Create and register log viewer service if enabled
+      if (serverConfig.logging.enableLogViewer && transportManager) {
+        const logViewerConfig: LogViewerServiceConfig = {
+          enabled: true,
+          transportManager,
+          maxLogs: 1000,
+          enableWebSocket: true,
+          paths: {
+            viewer: '/',
+            api: '/api',
+            websocket: '/ws',
+          },
+          security: {
+            sanitizeLogs: true,
+            sensitivePatterns: [
+              /client_secret/i,
+              /access_token/i,
+              /refresh_token/i,
+            ],
+          },
+        };
+
+        this.logViewerService = new WebLogViewerService(logViewerConfig, transportManager);
+        this.webServer.registerService(this.logViewerService);
+      }
+
+      // Initialize and start the web server
+      await this.webServer.initialize();
+      await this.webServer.start();
+
+      this.logger.info('Modular web server initialized successfully', {
+        operation: 'web_server_init',
+        port: serverConfig.port,
+        baseUrl: this.webServer.getBaseUrl(),
+        logViewerUrl: this.webServer.getLogViewerUrl(),
+        oauthCallbackUrl: this.webServer.getOAuthCallbackUrl(),
+        serviceCount: this.webServer.getInfo().serviceCount,
+      });
+    } catch (error) {
+      this.logger.error('Failed to initialize web server', error, {
+        operation: 'web_server_init_error',
+      });
+      // Don't fail server startup if web server fails
     }
   }
 
@@ -482,19 +622,23 @@ class BitbucketMCPServer {
         });
 
         try {
+          // Stop modular web server
+          if (this.webServer) {
+            await this.webServer.stop();
+            this.logger.info('Modular web server stopped');
+          }
+
           // Perform cleanup
           const rateLimiter = await import('./rate-limiter.js').then(m => m.getRateLimiter());
           await rateLimiter.stop();
           
-          this.logger.info('Server shutdown complete', {
-            operation: 'server_shutdown_complete',
-          });
+          // Close logger and transports
+          await loggerShutdown();
           
+          console.log('Server shutdown complete');
           process.exit(0);
         } catch (error) {
-          this.logger.error('Error during shutdown', error, {
-            operation: 'server_shutdown_error',
-          });
+          console.error('Error during shutdown:', error);
           process.exit(1);
         }
       };

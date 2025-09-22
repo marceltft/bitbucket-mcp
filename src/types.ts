@@ -128,6 +128,28 @@ export const ListPullRequestsInputSchema = z.object({
 // =============================================================================
 
 /**
+ * Schema for logging configuration parameters.
+ * Defines options for multiple output destinations and logging behavior.
+ */
+export const LoggingConfigSchema = z.object({
+  /** Enable real-time web log viewer */
+  enableLogViewer: z.boolean().default(true),
+  /** Enable console logging output */
+  enableConsoleLogging: z.boolean().default(true),
+  /** Enable file logging output */
+  enableFileLogging: z.boolean().default(false),
+  /** Path for log file when file logging is enabled */
+  logFilePath: z.string().default('./logs/bitbucket-mcp.log'),
+  /** Maximum number of log entries to keep in memory for web viewer */
+  logViewerMaxEntries: z.number().int().min(10).default(1000),
+  /** Enable structured logging with additional metadata */
+  enableStructuredLogging: z.boolean().default(true),
+});
+
+/** Inferred TypeScript type for logging configuration */
+export type LoggingConfig = z.infer<typeof LoggingConfigSchema>;
+
+/**
  * Schema for server configuration parameters.
  * Defines valid ranges and defaults for server operation settings.
  */
@@ -136,17 +158,19 @@ export const ServerConfigSchema = z.object({
   port: z.number().int().min(1).max(65535).default(3000),
   /** Logging level for server operations */
   logLevel: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
-  /** Rate limiting configuration to respect API quotas */
+  /** Logging configuration for multiple output destinations */
+  logging: LoggingConfigSchema.default({}),
+  /** Rate limiting configuration to respect API quotas using token bucket algorithm */
   rateLimit: z.object({
-    /** Maximum concurrent requests */
+    /** Maximum concurrent requests to prevent overwhelming the API */
     maxConcurrent: z.number().int().min(1).default(10),
-    /** Minimum time between requests (ms) */
+    /** Minimum time between requests in milliseconds to throttle request rate */
     minTime: z.number().int().min(0).default(100),
-    /** Request reservoir size */
+    /** Request reservoir size - initial number of tokens available for burst requests */
     reservoir: z.number().int().min(1).default(100),
-    /** Amount to refill reservoir */
+    /** Amount to refill reservoir - tokens added during each refresh interval */
     reservoirRefreshAmount: z.number().int().min(1).default(100),
-    /** Reservoir refresh interval (ms) */
+    /** Reservoir refresh interval in milliseconds - how often tokens are replenished */
     reservoirRefreshInterval: z.number().int().min(1000).default(60000),
   }).default({}),
   /** Optional encrypted token storage configuration */

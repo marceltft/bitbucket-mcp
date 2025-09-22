@@ -11,16 +11,16 @@ import { sanitizeString } from '../types.js';
  * Defines the structure and defaults for OAuth authorization URL generation.
  */
 const GetAuthUrlInputSchema = z.object({
-  /** 
+  /**
    * OAuth scopes to request from Bitbucket.
    * Defaults to repository and pull request write permissions.
    */
   scopes: z.array(z.string()).optional().default(['repository', 'pullrequest:write']),
-  /** 
+  /**
    * OAuth callback URL where Bitbucket will redirect after authorization.
-   * Must match the URL configured in the Bitbucket OAuth consumer settings.
+   * If not provided, uses the configured server port dynamically.
    */
-  redirect_uri: z.string().optional().default('http://localhost:8080/callback'),
+  redirect_uri: z.string().optional(),
 });
 
 /**
@@ -28,16 +28,16 @@ const GetAuthUrlInputSchema = z.object({
  * Ensures the authorization code is present and the redirect URI matches.
  */
 const ExchangeCodeInputSchema = z.object({
-  /** 
+  /**
    * Authorization code received from Bitbucket OAuth callback.
    * This is a temporary code that can be exchanged for an access token.
    */
   code: z.string().min(1, 'Authorization code is required'),
-  /** 
+  /**
    * OAuth callback URL - must exactly match the one used for authorization.
-   * Bitbucket validates this to prevent authorization code interception.
+   * If not provided, uses the configured server port dynamically.
    */
-  redirect_uri: z.string().optional().default('http://localhost:8080/callback'),
+  redirect_uri: z.string().optional(),
 });
 
 /**

@@ -71,6 +71,10 @@ export interface OAuthTokenInfo {
  * const accessToken = await oauthService.getValidAccessToken();
  * ```
  */
+export interface CallbackUrlProvider {
+  (): string;
+}
+
 export class BitbucketOAuthService {
   /** OAuth 2.0 client for authorization code flow operations */
   private client: AuthorizationCode;
@@ -92,6 +96,9 @@ export class BitbucketOAuthService {
 
   /** Promise tracking ongoing token refresh to prevent concurrent refreshes */
   private tokenRefreshPromise?: Promise<OAuthTokenInfo>;
+
+  /** Callback URL provider function */
+  private callbackUrlProvider?: CallbackUrlProvider;
 
   /**
    * Creates a new Bitbucket OAuth service instance.
@@ -124,6 +131,13 @@ export class BitbucketOAuthService {
   }
 
   /**
+   * Set the callback URL provider.
+   */
+  setCallbackUrlProvider(provider: CallbackUrlProvider): void {
+    this.callbackUrlProvider = provider;
+  }
+
+  /**
    * Generates an OAuth authorization URL for user consent.
    *
    * Creates a Bitbucket authorization URL that users can visit to grant
@@ -131,21 +145,25 @@ export class BitbucketOAuthService {
    * redirect to the specified URI with an authorization code.
    *
    * @param scopes - Array of OAuth scopes to request (default: repository, pullrequest:write)
-   * @param redirectUri - Callback URL for authorization code (default: http://localhost:8080/callback)
+   * @param redirectUri - Callback URL for authorization code (auto-generated from server config if not provided)
    * @returns Authorization URL for user to visit
    */
-  getAuthorizationUrl(scopes: string[] = ['repository', 'pullrequest:write'], redirectUri: string = 'http://localhost:8080/callback'): string {
+  getAuthorizationUrl(scopes: string[] = ['repository', 'pullrequest:write'], redirectUri?: string): string {
     this.logger.oauthStart('get_authorization_url');
-    
+
+    // Use provided redirectUri, or get from callback URL provider, or fallback to default
+    const finalRedirectUri = redirectUri ||
+                             (this.callbackUrlProvider ? this.callbackUrlProvider() : 'http://localhost:8080/callback');
+
     const authUrl = this.client.authorizeURL({
-      redirect_uri: redirectUri,
+      redirect_uri: finalRedirectUri,
       scope: scopes.join(' '),
       state: 'bitbucket-mcp-auth',
     });
     
     this.logger.oauthSuccess('get_authorization_url', {
       scopes,
-      redirectUri,
+      redirectUri: finalRedirectUri,
     });
     
     return authUrl;
@@ -159,17 +177,21 @@ export class BitbucketOAuthService {
    * token storage is configured.
    *
    * @param code - Authorization code from OAuth callback
-   * @param redirectUri - Callback URL used in authorization (must match original)
+   * @param redirectUri - Callback URL used in authorization (must match original, auto-generated if not provided)
    * @returns Promise resolving to token information
    * @throws {AuthenticationError} If token exchange fails
    */
-  async exchangeCodeForToken(code: string, redirectUri: string = 'http://localhost:8080/callback'): Promise<OAuthTokenInfo> {
+  async exchangeCodeForToken(code: string, redirectUri?: string): Promise<OAuthTokenInfo> {
     this.logger.oauthStart('exchange_code_for_token');
-    
+
     try {
+      // Use provided redirectUri, or get from callback URL provider, or fallback to default
+      const finalRedirectUri = redirectUri ||
+                               (this.callbackUrlProvider ? this.callbackUrlProvider() : 'http://localhost:8080/callback');
+
       const tokenParams = {
         code,
-        redirect_uri: redirectUri,
+        redirect_uri: finalRedirectUri,
         scope: 'repository pullrequest:write',
       };
 

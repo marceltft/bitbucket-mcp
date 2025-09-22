@@ -182,6 +182,199 @@ Add this server to your Claude configuration:
 }
 ```
 
+## Logging Configuration
+
+The Bitbucket MCP Server features a comprehensive multi-transport logging system that can simultaneously output to multiple destinations. This allows for flexible monitoring, debugging, and real-time observation of server operations.
+
+### Available Logging Options
+
+The server supports four different logging transports:
+
+#### 1. Console Logging (Default: Enabled)
+- **Purpose**: Human-readable output for development and debugging
+- **Format**: Pretty-formatted with colors and timestamps
+- **Use Case**: Development, immediate feedback, debugging
+
+```bash
+# Enable/disable console logging
+ENABLE_CONSOLE_LOGGING=true
+```
+
+#### 2. File Logging (Default: Disabled)
+- **Purpose**: Persistent structured logs for analysis and auditing
+- **Format**: JSON structured logs with full metadata
+- **Use Case**: Production monitoring, log analysis, compliance
+
+```bash
+# Enable file logging
+ENABLE_FILE_LOGGING=true
+
+# Specify log file path (creates directories automatically)
+LOG_FILE_PATH=./logs/bitbucket-mcp.log
+```
+
+#### 3. Web Log Viewer (Default: Enabled)
+- **Purpose**: Real-time web interface for monitoring server activity
+- **Format**: Live streaming with filtering and search capabilities
+- **Use Case**: Real-time monitoring, debugging, user-friendly log viewing
+
+```bash
+# Enable web log viewer
+ENABLE_LOG_VIEWER=true
+
+# Maximum log entries kept in memory for web viewer
+LOG_VIEWER_MAX_ENTRIES=1000
+
+# Web viewer runs on the same port as MCP_SERVER_PORT (default: 8080)
+# Access at: http://localhost:8080
+```
+
+#### 4. Structured Logging (Default: Enabled)
+- **Purpose**: Enhanced logs with additional metadata and context
+- **Format**: Includes operation types, tool names, timing data, and more
+- **Use Case**: Detailed debugging, performance analysis, operational insights
+
+```bash
+# Enable structured logging with metadata
+ENABLE_STRUCTURED_LOGGING=true
+```
+
+### Log Levels
+
+Configure the verbosity of logging output:
+
+```bash
+# Available levels: error, warn, info, debug
+# Default: info
+LOG_LEVEL=info
+```
+
+**Log Level Hierarchy:**
+- `error`: Only critical errors that prevent operation
+- `warn`: Important warnings and recoverable errors
+- `info`: General operational information (recommended for production)
+- `debug`: Detailed debugging information (recommended for development)
+
+### Complete Logging Configuration Example
+
+```bash
+# Logging Configuration
+LOG_LEVEL=info
+
+# Enable real-time web log viewer
+ENABLE_LOG_VIEWER=true
+
+# Enable console output with pretty formatting
+ENABLE_CONSOLE_LOGGING=true
+
+# Enable persistent file logging
+ENABLE_FILE_LOGGING=true
+LOG_FILE_PATH=./logs/bitbucket-mcp.log
+
+# Keep more log entries in memory for web viewer
+LOG_VIEWER_MAX_ENTRIES=2000
+
+# Enable structured logging with metadata
+ENABLE_STRUCTURED_LOGGING=true
+```
+
+### Web Log Viewer Usage
+
+When `ENABLE_LOG_VIEWER=true`, access the web interface at:
+```
+http://localhost:[MCP_SERVER_PORT]
+```
+
+**Web Viewer Features:**
+- **Real-time Streaming**: See logs as they happen
+- **Filtering**: Filter by log level (error, warn, info, debug)
+- **Operation Filtering**: Filter by operation type (tool, api, oauth, rate_limit)
+- **Search**: Text search across log messages and metadata
+- **Auto-scroll**: Automatically follow new log entries
+- **History**: Access recent log history when connecting
+- **Mobile-friendly**: Responsive design for various screen sizes
+
+### Structured Logging Benefits
+
+When structured logging is enabled, logs include rich metadata:
+
+```json
+{
+  "level": "info",
+  "timestamp": "2024-01-15T10:30:45.123Z",
+  "message": "Tool completed: list_repositories",
+  "service": "bitbucket-mcp",
+  "operation": "success",
+  "tool": "repository_tools",
+  "duration": 245,
+  "meta": {
+    "workspace": "myorg",
+    "resultCount": 15
+  }
+}
+```
+
+**Metadata Categories:**
+- **Tool Operations**: Tool name, parameters, execution time, results
+- **API Calls**: HTTP method, URL, status codes, response times
+- **OAuth Flow**: Authentication steps, token refresh events
+- **Rate Limiting**: Queue status, limits hit, recovery events
+- **Error Context**: Stack traces, error codes, retry information
+
+### Security and Privacy
+
+The logging system automatically redacts sensitive information:
+
+- **OAuth tokens and secrets**: Replaced with `[REDACTED]`
+- **API credentials**: Masked in logs and web viewer
+- **Personal data**: URLs sanitized to remove sensitive query parameters
+- **Encryption keys**: Never logged in plain text
+
+### Production Recommendations
+
+For production deployments:
+
+```bash
+# Recommended production logging configuration
+LOG_LEVEL=info
+ENABLE_CONSOLE_LOGGING=false    # Disable for containerized environments
+ENABLE_FILE_LOGGING=true        # Enable for persistence
+LOG_FILE_PATH=/var/log/bitbucket-mcp/app.log
+ENABLE_LOG_VIEWER=false         # Disable for security (or restrict access)
+ENABLE_STRUCTURED_LOGGING=true  # Enable for analysis
+```
+
+### Development Recommendations
+
+For development:
+
+```bash
+# Recommended development logging configuration
+LOG_LEVEL=debug
+ENABLE_CONSOLE_LOGGING=true     # Enable for immediate feedback
+ENABLE_FILE_LOGGING=false       # Optional
+ENABLE_LOG_VIEWER=true          # Enable for real-time monitoring
+ENABLE_STRUCTURED_LOGGING=true  # Enable for detailed debugging
+LOG_VIEWER_MAX_ENTRIES=2000     # Keep more history
+```
+
+### Troubleshooting Logging Issues
+
+**Web Viewer Not Accessible:**
+- Check that `ENABLE_LOG_VIEWER=true`
+- Verify the server port is available
+- Ensure no firewall is blocking the port
+
+**No File Logs Created:**
+- Check that `ENABLE_FILE_LOGGING=true`
+- Verify the log directory path exists or can be created
+- Check file system permissions
+
+**Missing Log Data:**
+- Verify `LOG_LEVEL` includes the desired verbosity
+- Check that the specific transport is enabled
+- Ensure `ENABLE_STRUCTURED_LOGGING=true` for detailed metadata
+
 ## Development
 
 ### Project Structure
