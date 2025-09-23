@@ -31,7 +31,7 @@ import {
   ListToolsRequestSchema,
   Tool,
 } from '@modelcontextprotocol/sdk/types.js';
-import { BitbucketClient } from './bitbucket-client.js';
+import { BitbucketClient } from './clients/index.js';
 import { BitbucketOAuthService } from './oauth-service.js';
 import { TokenStorage } from './token-storage.js';
 import { createLogger, getTransportManager, gracefulShutdown as loggerShutdown } from './logger.js';

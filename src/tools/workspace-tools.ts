@@ -1,7 +1,7 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
-import { WorkspaceInputSchema } from '../types.js';
+import { WorkspaceInputSchema } from '../types/index.js';
 
 // Input validation schemas for workspace operations
 /**

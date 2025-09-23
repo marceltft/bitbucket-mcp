@@ -2,8 +2,8 @@ import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
 import { BitbucketOAuthService } from '../oauth-service.js';
-import { BitbucketClient } from '../bitbucket-client.js';
-import { sanitizeString } from '../types.js';
+import { BitbucketClient } from '../clients/index.js';
+import { sanitizeString } from '../types/index.js';
 
 // Input validation schemas using Zod for type-safe OAuth parameter validation
 /**
