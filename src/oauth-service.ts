@@ -21,8 +21,6 @@
  * 4. Automatically refresh tokens when needed
  * 5. Provide valid access tokens to API client
  *
- * @author Bitbucket MCP Team
- * @version 1.0.0
  */
 
 import { AuthorizationCode, AccessToken } from 'simple-oauth2';

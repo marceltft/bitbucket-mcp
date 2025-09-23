@@ -13,7 +13,6 @@
  * All transports are configurable via environment variables and can be enabled
  * or disabled independently.
  *
- * @author Bitbucket MCP Team
  */
 
 import { EventEmitter } from 'events';

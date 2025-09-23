@@ -8,7 +8,6 @@
  * - Utility functions for validation and sanitization
  * - Common validation patterns used across domains
  *
- * @author Bitbucket MCP Team
  */
 
 import { z } from 'zod';

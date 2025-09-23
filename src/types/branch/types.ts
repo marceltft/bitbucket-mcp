@@ -1,7 +1,6 @@
 /**
  * @fileoverview TypeScript types for Bitbucket branch operations.
  *
- * @author Bitbucket MCP Team
  */
 
 /**

@@ -15,7 +15,6 @@
  * - Commit types: src/types/commit/
  * - Issue types: src/types/issue/
  *
- * @author Bitbucket MCP Team
  */
 
 import { z } from 'zod';

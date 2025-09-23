@@ -8,7 +8,6 @@
  * - Updating repository settings
  * - Deleting repositories
  *
- * @author Bitbucket MCP Team
  */
 
 import { BaseClient, BitbucketApiResponse } from './base-client.js';

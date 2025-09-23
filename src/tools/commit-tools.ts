@@ -9,8 +9,6 @@
  * All tools follow the established patterns for validation, error handling,
  * and response formatting used throughout the MCP server.
  *
- * @author Bitbucket MCP Team
- * @version 1.0.0
  */
 
 import { Tool } from '@modelcontextprotocol/sdk/types.js';

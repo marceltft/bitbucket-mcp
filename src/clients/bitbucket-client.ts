@@ -13,7 +13,6 @@
  * - client.commits.getDiff(workspace, repo, hash)
  * - client.issues.create(workspace, repo, issueData)
  *
- * @author Bitbucket MCP Team
  */
 
 import { BitbucketOAuthService } from '../oauth-service.js';

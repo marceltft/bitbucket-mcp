@@ -9,7 +9,6 @@
  * - Error handling with retry logic
  * - Pagination utilities for multi-page responses
  *
- * @author Bitbucket MCP Team
  */
 
 import axios, { AxiosInstance, AxiosResponse, AxiosError, AxiosRequestConfig } from 'axios';

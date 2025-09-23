@@ -7,7 +7,6 @@
  * - import { RepositorySchema, WorkspaceSchema } from '@/types'
  * - import { CreateRepositoryInputSchema } from '@/types'
  *
- * @author Bitbucket MCP Team
  */
 
 // Common types and utilities

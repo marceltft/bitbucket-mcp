@@ -16,8 +16,6 @@
  * - Modular tool architecture for maintainability
  * - Full workspace, repository, branch, and pull request management
  *
- * @author Bitbucket MCP Team
- * @version 1.0.0
  */
 
 // Load environment variables from .env file

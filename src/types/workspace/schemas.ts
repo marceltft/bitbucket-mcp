@@ -1,7 +1,6 @@
 /**
  * @fileoverview Zod validation schemas for Bitbucket workspace operations.
  *
- * @author Bitbucket MCP Team
  */
 
 import { z } from 'zod';

@@ -13,8 +13,6 @@
  * - Security measures to prevent sensitive data exposure
  * - Pluggable architecture for easy integration
  *
- * @author Bitbucket MCP Team
- * @version 1.0.0
  */
 
 import type { Application, Request, Response } from 'express';

@@ -6,7 +6,6 @@
  * - Getting detailed workspace information
  * - Workspace discovery and inspection
  *
- * @author Bitbucket MCP Team
  */
 
 import { BaseClient, BitbucketApiResponse } from './base-client.js';

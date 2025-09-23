@@ -9,7 +9,6 @@
  * - Managing branching models and permissions
  * - Configuring default reviewers
  *
- * @author Bitbucket MCP Team
  */
 
 import { BaseClient, BitbucketApiResponse } from './base-client.js';

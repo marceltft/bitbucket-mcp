@@ -1,7 +1,6 @@
 /**
  * @fileoverview Barrel export for all client modules.
  *
- * @author Bitbucket MCP Team
  */
 
 export { BaseClient } from './base-client.js';
