@@ -45,6 +45,7 @@ export class RepositoryTools extends BaseTool {
    * - list_repositories: Lists all repositories in a workspace
    * - get_repository: Gets detailed information about a specific repository
    * - create_repository: Creates new repositories with privacy and description options
+   * - update_repository: Updates repository settings including privacy, description, and features
    * - delete_repository: Safely deletes repositories (use with caution)
    * 
    * @returns Array of repository tool definitions
@@ -108,6 +109,57 @@ export class RepositoryTools extends BaseTool {
             },
           },
           required: ['workspaceSlug', 'name'],
+        },
+      },
+      {
+        name: 'update_repository',
+        description: 'Update repository settings and metadata',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            workspaceSlug: {
+              type: 'string',
+              description: 'Workspace slug',
+            },
+            repoSlug: {
+              type: 'string',
+              description: 'Repository slug (name)',
+            },
+            name: {
+              type: 'string',
+              description: 'New repository name (optional)',
+            },
+            description: {
+              type: 'string',
+              description: 'Repository description (optional)',
+            },
+            isPrivate: {
+              type: 'boolean',
+              description: 'Make repository private/public (optional)',
+            },
+            forkPolicy: {
+              type: 'string',
+              enum: ['allow_forks', 'no_public_forks', 'no_forks'],
+              description: 'Fork policy (optional)',
+            },
+            website: {
+              type: 'string',
+              description: 'Website URL (optional, null to remove)',
+            },
+            language: {
+              type: 'string',
+              description: 'Primary language (optional)',
+            },
+            hasIssues: {
+              type: 'boolean',
+              description: 'Enable/disable issues (optional)',
+            },
+            hasWiki: {
+              type: 'boolean',
+              description: 'Enable/disable wiki (optional)',
+            },
+          },
+          required: ['workspaceSlug', 'repoSlug'],
         },
       },
       {
@@ -212,14 +264,52 @@ export class RepositoryTools extends BaseTool {
       }
     });
 
+    // Handler for updating repository settings and metadata
+    handlers.set('update_repository', async (args: {
+      workspaceSlug: string;
+      repoSlug: string;
+      name?: string;
+      description?: string;
+      isPrivate?: boolean;
+      forkPolicy?: 'allow_forks' | 'no_public_forks' | 'no_forks';
+      website?: string;
+      language?: string;
+      hasIssues?: boolean;
+      hasWiki?: boolean;
+    }): Promise<ToolResponse> => {
+      try {
+        const { workspaceSlug, repoSlug, ...updateFields } = args;
+
+        // Build payload with only provided fields, converting camelCase to snake_case for API
+        const payload: any = {};
+        if (updateFields.name !== undefined) payload.name = updateFields.name;
+        if (updateFields.description !== undefined) payload.description = updateFields.description;
+        if (updateFields.isPrivate !== undefined) payload.is_private = updateFields.isPrivate;
+        if (updateFields.forkPolicy !== undefined) payload.fork_policy = updateFields.forkPolicy;
+        if (updateFields.website !== undefined) payload.website = updateFields.website;
+        if (updateFields.language !== undefined) payload.language = updateFields.language;
+        if (updateFields.hasIssues !== undefined) payload.has_issues = updateFields.hasIssues;
+        if (updateFields.hasWiki !== undefined) payload.has_wiki = updateFields.hasWiki;
+
+        // Update the repository via Bitbucket API
+        const repository = await this.client.updateRepository(workspaceSlug, repoSlug, payload);
+
+        // Return the updated repository details
+        return this.createSuccessResponse(repository);
+      } catch (error) {
+        // Handle errors like repository not found, invalid settings, permission issues
+        return this.createErrorResponse(error, 'update_repository');
+      }
+    });
+
     // Handler for deleting repositories (use with extreme caution)
     handlers.set('delete_repository', async (args: { workspaceSlug: string; repoSlug: string }): Promise<ToolResponse> => {
       try {
         const { workspaceSlug, repoSlug } = args;
-        
+
         // Perform the deletion - this is irreversible!
         await this.client.deleteRepository(workspaceSlug, repoSlug);
-        
+
         // Return confirmation message
         return this.createTextResponse(`Repository ${repoSlug} deleted successfully`);
       } catch (error) {
