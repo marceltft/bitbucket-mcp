@@ -193,6 +193,8 @@ export type LoggingConfig = z.infer<typeof LoggingConfigSchema>;
  * Defines valid ranges and defaults for server operation settings.
  */
 export const ServerConfigSchema = z.object({
+  /** Application version (loaded dynamically from package.json) */
+  version: z.string().default('unknown'),
   /** Server port number (1-65535) */
   port: z.number().int().min(1).max(65535).default(3000),
   /** Logging level for server operations */

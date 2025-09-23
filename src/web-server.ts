@@ -15,7 +15,6 @@
  * - Graceful shutdown with service cleanup
  *
  * @author Bitbucket MCP Team
- * @version 1.0.0
  */
 
 import express from 'express';

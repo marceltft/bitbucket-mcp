@@ -14,7 +14,6 @@
  * or disabled independently.
  *
  * @author Bitbucket MCP Team
- * @version 1.0.0
  */
 
 import { EventEmitter } from 'events';
