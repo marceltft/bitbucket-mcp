@@ -5,8 +5,6 @@
  * pluggable service modules (OAuth, log viewer, etc.). These interfaces
  * ensure clean separation of concerns and enable easy testing and extension.
  *
- * @author Bitbucket MCP Team
- * @version 1.0.0
  */
 
 import type { Request, Response, NextFunction, Application } from 'express';

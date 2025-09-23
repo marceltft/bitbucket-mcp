@@ -13,7 +13,6 @@
  * - Comprehensive error handling and logging
  * - Security measures for callback validation
  *
- * @author Bitbucket MCP Team
  */
 
 import type { Application, Request, Response } from 'express';

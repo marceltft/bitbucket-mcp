@@ -16,8 +16,6 @@
  * - Modular tool architecture for maintainability
  * - Full workspace, repository, branch, and pull request management
  *
- * @author Bitbucket MCP Team
- * @version 1.0.0
  */
 
 // Load environment variables from .env file
@@ -31,7 +29,7 @@ import {
   ListToolsRequestSchema,
   Tool,
 } from '@modelcontextprotocol/sdk/types.js';
-import { BitbucketClient } from './bitbucket-client.js';
+import { BitbucketClient } from './clients/index.js';
 import { BitbucketOAuthService } from './oauth-service.js';
 import { TokenStorage } from './token-storage.js';
 import { createLogger, getTransportManager, gracefulShutdown as loggerShutdown } from './logger.js';

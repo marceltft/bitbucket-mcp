@@ -14,7 +14,6 @@
  * - Configurable routing and middleware
  * - Graceful shutdown with service cleanup
  *
- * @author Bitbucket MCP Team
  */
 
 import express from 'express';

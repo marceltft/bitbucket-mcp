@@ -9,13 +9,11 @@
  * All tools follow the established patterns for validation, error handling,
  * and response formatting used throughout the MCP server.
  *
- * @author Bitbucket MCP Team
- * @version 1.0.0
  */
 
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
-import { BitbucketClient } from '../bitbucket-client.js';
+import { BitbucketClient } from '../clients/index.js';
 
 /**
  * Tools for managing Git commits in Bitbucket repositories.

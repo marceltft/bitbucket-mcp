@@ -1,10 +1,10 @@
 import { Tool, CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { BitbucketClient } from '../bitbucket-client.js';
+import { BitbucketClient } from '../clients/index.js';
 import { getLogger } from '../logger.js';
 import { getErrorHandler } from '../error-handler.js';
 import { getRateLimiter } from '../rate-limiter.js';
-import { validateInput, sanitizeString, ValidationError } from '../types.js';
+import { validateInput, sanitizeString, ValidationError } from '../types/index.js';
 
 /**
  * Type alias for the MCP tool response format.
