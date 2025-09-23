@@ -219,6 +219,11 @@ export const ServerConfigSchema = z.object({
     /** File path for encrypted token storage */
     filePath: z.string().default('./tokens.enc'),
   }).optional(),
+  /** Pull request configuration options */
+  pullRequest: z.object({
+    /** Automatically close source branch when PR is merged (default: true) */
+    autoCloseBranchOnMerge: z.boolean().default(true),
+  }).default({}),
 });
 
 /** Inferred TypeScript type for server configuration */

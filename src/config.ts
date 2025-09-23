@@ -42,7 +42,11 @@ const EnvironmentSchema = z.object({
   // Token Storage Configuration
   TOKEN_ENCRYPTION_KEY: z.string().min(32, 'TOKEN_ENCRYPTION_KEY must be at least 32 characters').optional(),
   TOKEN_STORAGE_FILE_PATH: z.string().optional(),
-  
+
+  // Pull Request Configuration
+  /** Auto-close branch when PR is merged (default: true) */
+  AUTO_CLOSE_BRANCH_ON_PR_MERGE: z.string().transform(val => val === 'false' ? false : true).pipe(z.boolean()).optional(),
+
   // Node Environment
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 });
@@ -108,6 +112,7 @@ export class ConfigManager {
         RATE_LIMIT_RESERVOIR_REFRESH_INTERVAL: process.env.RATE_LIMIT_RESERVOIR_REFRESH_INTERVAL,
         TOKEN_ENCRYPTION_KEY: process.env.TOKEN_ENCRYPTION_KEY,
         TOKEN_STORAGE_FILE_PATH: process.env.TOKEN_STORAGE_FILE_PATH,
+        AUTO_CLOSE_BRANCH_ON_PR_MERGE: process.env.AUTO_CLOSE_BRANCH_ON_PR_MERGE,
         NODE_ENV: process.env.NODE_ENV,
       };
 
@@ -146,6 +151,9 @@ export class ConfigManager {
         encryptionKey: this.environment.TOKEN_ENCRYPTION_KEY,
         filePath: this.environment.TOKEN_STORAGE_FILE_PATH || './tokens.enc',
       } : undefined,
+      pullRequest: {
+        autoCloseBranchOnMerge: this.environment.AUTO_CLOSE_BRANCH_ON_PR_MERGE ?? true,
+      },
     };
 
     this.config = ServerConfigSchema.parse(serverConfigInput);
