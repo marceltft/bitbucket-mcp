@@ -1,5 +1,6 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
+import { getConfig } from '../config.js';
 
 /**
  * Pull request and comment management tools for Bitbucket repositories.
@@ -122,6 +123,10 @@ export class PullRequestTools extends BaseTool {
             description: {
               type: 'string',
               description: 'Pull request description (optional)',
+            },
+            closeSourceBranch: {
+              type: 'boolean',
+              description: 'Automatically close source branch when PR is merged (optional, uses server config default)',
             },
           },
           required: ['workspaceSlug', 'repoSlug', 'title', 'sourceBranch'],
@@ -353,9 +358,15 @@ export class PullRequestTools extends BaseTool {
       sourceBranch: string;
       destinationBranch?: string;
       description?: string;
+      closeSourceBranch?: boolean;
     }): Promise<ToolResponse> => {
       try {
-        const { workspaceSlug, repoSlug, title, sourceBranch, destinationBranch = 'main', description } = args;
+        const { workspaceSlug, repoSlug, title, sourceBranch, destinationBranch = 'main', description, closeSourceBranch } = args;
+
+        // Get the configuration to determine auto-close behavior
+        const config = getConfig();
+        const shouldCloseSourceBranch = closeSourceBranch ?? config.getServerConfig().pullRequest.autoCloseBranchOnMerge;
+
         // Construct the pull request payload with branch references
         const payload = {
           title,
@@ -370,7 +381,9 @@ export class PullRequestTools extends BaseTool {
               name: destinationBranch, // Target branch for the merge
             },
           },
+          close_source_branch: shouldCloseSourceBranch, // Bitbucket API field for auto-close
         };
+
         // Create the pull request via Bitbucket API
         const pullRequest = await this.client.createPullRequest(workspaceSlug, repoSlug, payload);
         return this.createSuccessResponse(pullRequest);
