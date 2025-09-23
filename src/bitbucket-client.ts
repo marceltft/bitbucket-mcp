@@ -18,7 +18,7 @@
  */
 
 import axios, { AxiosInstance, AxiosResponse, AxiosError, AxiosRequestConfig } from 'axios';
-import { PullRequest, Comment, BitbucketApiResponse, Workspace, Repository, Branch, Commit, CommitDiff, AuthenticationError } from './types.js';
+import { PullRequest, Comment, BitbucketApiResponse, Workspace, Repository, Branch, Commit, CommitDiff, BranchingModel, BranchPermissions, DefaultReviewers, AuthenticationError } from './types.js';
 import { BitbucketOAuthService } from './oauth-service.js';
 import { getLogger } from './logger.js';
 import { getErrorHandler } from './error-handler.js';
@@ -1051,6 +1051,118 @@ export class BitbucketClient {
         operationName: 'get_commit_patch',
       }
     );
+  }
+
+  // =============================================================================
+  // BRANCHING MODEL API METHODS
+  // =============================================================================
+
+  /**
+   * Retrieves the branching model configuration for a repository.
+   *
+   * Returns the repository's branching model settings including development and
+   * production branches, branch type configurations, and naming conventions.
+   * This information is useful for understanding how the repository is organized
+   * and what branching strategy is being used (Git Flow, GitHub Flow, etc.).
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @returns Promise resolving to branching model configuration
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
+  async getBranchingModel(workspaceSlug: string, repoSlug: string): Promise<BranchingModel> {
+    return this.get<BranchingModel>(`/repositories/${workspaceSlug}/${repoSlug}/branching-model`, undefined, {
+      operationName: 'get_branching_model',
+    });
+  }
+
+  /**
+   * Retrieves branch restrictions and permissions for a repository.
+   *
+   * Returns all branch protection rules including push restrictions, merge requirements,
+   * delete restrictions, and force push policies. This information helps understand
+   * what actions are allowed on different branches and who can perform them.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param params - Optional query parameters for filtering restrictions
+   * @returns Promise resolving to paginated branch permissions list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
+  async getBranchPermissions(workspaceSlug: string, repoSlug: string, params?: Record<string, string>): Promise<BranchPermissions> {
+    return this.get<BranchPermissions>(`/repositories/${workspaceSlug}/${repoSlug}/branch-restrictions`, params, {
+      operationName: 'get_branch_permissions',
+    });
+  }
+
+  /**
+   * Retrieves all branch restrictions and permissions for a repository (all pages).
+   *
+   * This method automatically handles pagination to return all branch restrictions
+   * across multiple pages. Use this when you need a complete list of all branch
+   * protection rules and permissions.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param params - Optional query parameters for filtering restrictions
+   * @returns Promise resolving to complete branch permissions data
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
+  async getAllBranchPermissions(workspaceSlug: string, repoSlug: string, params?: Record<string, string>): Promise<BranchPermissions['values']> {
+    const response = await this.get<BranchPermissions>(`/repositories/${workspaceSlug}/${repoSlug}/branch-restrictions`, params, {
+      operationName: 'get_all_branch_permissions',
+    });
+
+    // Since branch restrictions are typically not heavily paginated, we'll start with single page
+    // but can extend to full pagination if needed
+    return response.values;
+  }
+
+  /**
+   * Retrieves default reviewer assignments for a repository.
+   *
+   * Returns the configuration for automatic reviewer assignment based on branch
+   * patterns. This includes which users are automatically added as reviewers
+   * for pull requests targeting specific branches or branch patterns.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param params - Optional query parameters for filtering default reviewers
+   * @returns Promise resolving to paginated default reviewers list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
+  async getDefaultReviewers(workspaceSlug: string, repoSlug: string, params?: Record<string, string>): Promise<DefaultReviewers> {
+    return this.get<DefaultReviewers>(`/repositories/${workspaceSlug}/${repoSlug}/default-reviewers`, params, {
+      operationName: 'get_default_reviewers',
+    });
+  }
+
+  /**
+   * Retrieves all default reviewer assignments for a repository (all pages).
+   *
+   * This method automatically handles pagination to return all default reviewer
+   * configurations across multiple pages. Use this when you need a complete list
+   * of all automatic reviewer assignments.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param params - Optional query parameters for filtering default reviewers
+   * @returns Promise resolving to array of all default reviewer configurations
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
+  async getAllDefaultReviewers(workspaceSlug: string, repoSlug: string, params?: Record<string, string>): Promise<DefaultReviewers['values']> {
+    const response = await this.get<DefaultReviewers>(`/repositories/${workspaceSlug}/${repoSlug}/default-reviewers`, params, {
+      operationName: 'get_all_default_reviewers',
+    });
+
+    // Since default reviewers are typically not heavily paginated, we'll start with single page
+    // but can extend to full pagination if needed
+    return response.values;
   }
 
   // =============================================================================

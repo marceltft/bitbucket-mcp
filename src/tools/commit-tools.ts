@@ -16,14 +16,6 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
 import { BitbucketClient } from '../bitbucket-client.js';
-import {
-  CommitInputSchema,
-  ListCommitsInputSchema,
-  RepositoryInputSchema,
-  Commit,
-  CommitDiff,
-  BitbucketApiResponse,
-} from '../types.js';
 
 /**
  * Tools for managing Git commits in Bitbucket repositories.
@@ -191,32 +183,33 @@ export class CommitTools extends BaseTool {
    * @param args - Tool arguments containing workspace, repository, and optional filters
    * @returns Promise resolving to formatted commit list response
    */
-  private async handleListCommits(args: Record<string, any>): Promise<ToolResponse> {
+  private async handleListCommits(args: {
+    workspaceSlug: string;
+    repoSlug: string;
+    branch?: string;
+    include?: string;
+    exclude?: string;
+  }): Promise<ToolResponse> {
     return this.createToolResponse(
       async () => {
-        // Validate required parameters
-        const validatedArgs = this.validateAndSanitizeInput(
-          ListCommitsInputSchema,
-          args,
-          'list_commits'
-        );
+        const { workspaceSlug, repoSlug, branch, include, exclude } = args;
 
         // Build query parameters for filtering
         const params: Record<string, string> = {};
-        if (validatedArgs.branch) {
-          params.include = validatedArgs.branch;
+        if (branch) {
+          params.include = branch;
         }
-        if (validatedArgs.include) {
-          params.include = validatedArgs.include;
+        if (include) {
+          params.include = include;
         }
-        if (validatedArgs.exclude) {
-          params.exclude = validatedArgs.exclude;
+        if (exclude) {
+          params.exclude = exclude;
         }
 
         // Fetch commits from Bitbucket API
         const response = await this.client.getCommits(
-          validatedArgs.workspace,
-          validatedArgs.repo_slug,
+          workspaceSlug,
+          repoSlug,
           Object.keys(params).length > 0 ? params : undefined
         );
 
@@ -239,21 +232,20 @@ export class CommitTools extends BaseTool {
    * @param args - Tool arguments containing workspace, repository, and commit hash
    * @returns Promise resolving to formatted commit details response
    */
-  private async handleGetCommit(args: Record<string, any>): Promise<ToolResponse> {
+  private async handleGetCommit(args: {
+    workspaceSlug: string;
+    repoSlug: string;
+    commitHash: string;
+  }): Promise<ToolResponse> {
     return this.createToolResponse(
       async () => {
-        // Validate required parameters
-        const validatedArgs = this.validateAndSanitizeInput(
-          CommitInputSchema,
-          args,
-          'get_commit'
-        );
+        const { workspaceSlug, repoSlug, commitHash } = args;
 
         // Fetch commit details from Bitbucket API
         const commit = await this.client.getCommit(
-          validatedArgs.workspace,
-          validatedArgs.repo_slug,
-          validatedArgs.commit_hash
+          workspaceSlug,
+          repoSlug,
+          commitHash
         );
 
         return commit;
@@ -275,30 +267,31 @@ export class CommitTools extends BaseTool {
    * @param args - Tool arguments containing workspace, repository, commit hash, and optional filters
    * @returns Promise resolving to formatted commit diff response
    */
-  private async handleGetCommitDiff(args: Record<string, any>): Promise<ToolResponse> {
+  private async handleGetCommitDiff(args: {
+    workspaceSlug: string;
+    repoSlug: string;
+    commitHash: string;
+    context?: number;
+    path?: string;
+  }): Promise<ToolResponse> {
     return this.createToolResponse(
       async () => {
-        // Validate required parameters
-        const validatedArgs = this.validateAndSanitizeInput(
-          CommitInputSchema,
-          args,
-          'get_commit_diff'
-        );
+        const { workspaceSlug, repoSlug, commitHash, context, path } = args;
 
         // Build query parameters for diff options
         const params: Record<string, string> = {};
-        if (args.context && typeof args.context === 'number') {
-          params.context = args.context.toString();
+        if (context && typeof context === 'number') {
+          params.context = context.toString();
         }
-        if (args.path && typeof args.path === 'string') {
-          params.path = args.path;
+        if (path && typeof path === 'string') {
+          params.path = path;
         }
 
         // Fetch commit diff from Bitbucket API
         const diff = await this.client.getCommitDiff(
-          validatedArgs.workspace,
-          validatedArgs.repo_slug,
-          validatedArgs.commit_hash,
+          workspaceSlug,
+          repoSlug,
+          commitHash,
           Object.keys(params).length > 0 ? params : undefined
         );
 
@@ -321,21 +314,20 @@ export class CommitTools extends BaseTool {
    * @param args - Tool arguments containing workspace, repository, and commit hash
    * @returns Promise resolving to formatted patch content response
    */
-  private async handleGetCommitPatch(args: Record<string, any>): Promise<ToolResponse> {
+  private async handleGetCommitPatch(args: {
+    workspaceSlug: string;
+    repoSlug: string;
+    commitHash: string;
+  }): Promise<ToolResponse> {
     return this.createToolResponse(
       async () => {
-        // Validate required parameters
-        const validatedArgs = this.validateAndSanitizeInput(
-          CommitInputSchema,
-          args,
-          'get_commit_patch'
-        );
+        const { workspaceSlug, repoSlug, commitHash } = args;
 
         // Fetch commit patch from Bitbucket API
         const patch = await this.client.getCommitPatch(
-          validatedArgs.workspace,
-          validatedArgs.repo_slug,
-          validatedArgs.commit_hash
+          workspaceSlug,
+          repoSlug,
+          commitHash
         );
 
         return patch;

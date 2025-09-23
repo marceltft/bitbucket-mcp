@@ -21,11 +21,14 @@ export class BranchTools extends BaseTool {
   /**
    * Returns an array of MCP tool definitions for branch operations.
    *
-   * Defines four core branch management tools:
+   * Defines seven comprehensive branch management tools:
    * - list_branches: Retrieves all branches in a repository
    * - get_branch: Gets detailed information about a specific branch
    * - create_branch: Creates a new branch from an existing branch
    * - delete_branch: Permanently removes a branch from the repository
+   * - get_branching_model: Retrieves repository's branching model configuration
+   * - get_branch_permissions: Gets branch protection rules and merge restrictions
+   * - get_default_reviewers: Views automatic reviewer assignments by branch pattern
    *
    * @returns {Tool[]} Array of tool definitions with input schemas and descriptions
    */
@@ -118,6 +121,60 @@ export class BranchTools extends BaseTool {
             },
           },
           required: ['workspaceSlug', 'repoSlug', 'branchName'],
+        },
+      },
+      {
+        name: 'get_branching_model',
+        description: 'Retrieve repository\'s branching model configuration (Git Flow, GitHub Flow, etc.)',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            workspaceSlug: {
+              type: 'string',
+              description: 'Workspace slug',
+            },
+            repoSlug: {
+              type: 'string',
+              description: 'Repository slug (name)',
+            },
+          },
+          required: ['workspaceSlug', 'repoSlug'],
+        },
+      },
+      {
+        name: 'get_branch_permissions',
+        description: 'Get branch protection rules and merge restrictions',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            workspaceSlug: {
+              type: 'string',
+              description: 'Workspace slug',
+            },
+            repoSlug: {
+              type: 'string',
+              description: 'Repository slug (name)',
+            },
+          },
+          required: ['workspaceSlug', 'repoSlug'],
+        },
+      },
+      {
+        name: 'get_default_reviewers',
+        description: 'View automatic reviewer assignments by branch pattern',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            workspaceSlug: {
+              type: 'string',
+              description: 'Workspace slug',
+            },
+            repoSlug: {
+              type: 'string',
+              description: 'Repository slug (name)',
+            },
+          },
+          required: ['workspaceSlug', 'repoSlug'],
         },
       },
     ];
@@ -248,6 +305,76 @@ export class BranchTools extends BaseTool {
         return this.createTextResponse(`Branch ${branchName} deleted successfully`);
       } catch (error) {
         return this.createErrorResponse(error, 'delete_branch');
+      }
+    });
+
+    /**
+     * Handler for retrieving repository's branching model configuration.
+     *
+     * Returns the repository's branching model settings including development and
+     * production branches, branch type configurations (feature, bugfix, release, hotfix),
+     * and naming conventions. This information helps understand what branching strategy
+     * is being used (Git Flow, GitHub Flow, etc.) and how branches should be named.
+     *
+     * @param args - The workspace slug and repository slug
+     * @returns Promise resolving to branching model configuration details
+     * @throws Will throw an error if the repository doesn't exist or branching model is not configured
+     */
+    handlers.set('get_branching_model', async (args: { workspaceSlug: string; repoSlug: string }): Promise<ToolResponse> => {
+      try {
+        const { workspaceSlug, repoSlug } = args;
+        // Retrieve branching model configuration for the repository
+        const branchingModel = await this.client.getBranchingModel(workspaceSlug, repoSlug);
+        return this.createSuccessResponse(branchingModel);
+      } catch (error) {
+        return this.createErrorResponse(error, 'get_branching_model');
+      }
+    });
+
+    /**
+     * Handler for retrieving branch protection rules and merge restrictions.
+     *
+     * Returns all branch protection policies including push restrictions, merge requirements,
+     * delete restrictions, and force push policies. This information helps understand
+     * what actions are allowed on different branches, who can perform them, and what
+     * requirements must be met before merging (e.g., required approvals, successful builds).
+     *
+     * @param args - The workspace slug and repository slug
+     * @returns Promise resolving to branch permissions and restrictions configuration
+     * @throws Will throw an error if the repository doesn't exist or permissions cannot be retrieved
+     */
+    handlers.set('get_branch_permissions', async (args: { workspaceSlug: string; repoSlug: string }): Promise<ToolResponse> => {
+      try {
+        const { workspaceSlug, repoSlug } = args;
+        // Retrieve all branch permissions and restrictions for the repository
+        const branchPermissions = await this.client.getAllBranchPermissions(workspaceSlug, repoSlug);
+        return this.createSuccessResponse(branchPermissions);
+      } catch (error) {
+        return this.createErrorResponse(error, 'get_branch_permissions');
+      }
+    });
+
+    /**
+     * Handler for retrieving automatic reviewer assignments by branch pattern.
+     *
+     * Returns the configuration for automatic reviewer assignment based on branch
+     * patterns. This includes which users are automatically added as reviewers
+     * for pull requests targeting specific branches or branch patterns. Helps
+     * understand the code review workflow and who needs to approve changes
+     * to different parts of the codebase.
+     *
+     * @param args - The workspace slug and repository slug
+     * @returns Promise resolving to default reviewer assignments and patterns
+     * @throws Will throw an error if the repository doesn't exist or reviewer configuration cannot be retrieved
+     */
+    handlers.set('get_default_reviewers', async (args: { workspaceSlug: string; repoSlug: string }): Promise<ToolResponse> => {
+      try {
+        const { workspaceSlug, repoSlug } = args;
+        // Retrieve all default reviewer configurations for the repository
+        const defaultReviewers = await this.client.getAllDefaultReviewers(workspaceSlug, repoSlug);
+        return this.createSuccessResponse(defaultReviewers);
+      } catch (error) {
+        return this.createErrorResponse(error, 'get_default_reviewers');
       }
     });
 

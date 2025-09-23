@@ -208,23 +208,35 @@ export { RepositoryTools } from './repository-tools.js';
 // =============================================================================
 
 /**
- * Branch management tools for comprehensive Git branch operations in repositories.
+ * Branch management tools for comprehensive Git branch operations and branching model management.
  *
- * Provides complete branch lifecycle management capabilities, enabling creation,
- * deletion, and information retrieval for Git branches in Bitbucket repositories.
- * Supports both feature branch workflows and main branch protection scenarios.
+ * Provides complete branch lifecycle management capabilities and advanced branching model
+ * configuration access for Bitbucket repositories. Supports feature branch workflows,
+ * branch protection scenarios, and sophisticated branching strategies like Git Flow.
  *
  * **Available Tools:**
  * - `list_branches`: List all branches in a repository with commit information
  * - `get_branch`: Get detailed branch information including latest commit data
  * - `create_branch`: Create new branches from existing branch heads
  * - `delete_branch`: Remove branches (with protection for main branches)
+ * - `get_branching_model`: Retrieve repository's branching model configuration (Git Flow, GitHub Flow, etc.)
+ * - `get_branch_permissions`: Get branch protection rules and merge restrictions
+ * - `get_default_reviewers`: View automatic reviewer assignments by branch pattern
  *
  * **Branch Operations:**
  * - Feature branch creation from main/develop
  * - Branch deletion with safety checks
  * - Commit history and branch head tracking
  * - Branch metadata and protection status
+ *
+ * **Advanced Branching Model Features:**
+ * - Git Flow and GitHub Flow configuration analysis
+ * - Branch type definitions (feature, bugfix, release, hotfix)
+ * - Branch naming convention discovery
+ * - Production and development branch identification
+ * - Branch protection policy analysis
+ * - Merge requirement enforcement rules
+ * - Automatic reviewer assignment patterns
  *
  * @example Branch workflow management
  * ```typescript
@@ -236,8 +248,14 @@ export { RepositoryTools } from './repository-tools.js';
  *   sourceBranch: 'main'
  * });
  *
- * // List all branches with commit info
- * const branches = await branchTools.handleListBranches({
+ * // Get branching model configuration
+ * const branchingModel = await branchTools.handleGetBranchingModel({
+ *   workspaceSlug: 'my-workspace',
+ *   repoSlug: 'my-repository'
+ * });
+ *
+ * // Analyze branch protection rules
+ * const permissions = await branchTools.handleGetBranchPermissions({
  *   workspaceSlug: 'my-workspace',
  *   repoSlug: 'my-repository'
  * });
