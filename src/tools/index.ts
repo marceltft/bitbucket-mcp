@@ -177,6 +177,7 @@ export { WorkspaceTools } from './workspace-tools.js';
  * - `list_repositories`: List all repositories in a workspace with filtering
  * - `get_repository`: Get detailed repository information and metadata
  * - `create_repository`: Create new repositories with privacy and configuration options
+ * - `update_repository`: Update repository settings including privacy, description, and features
  * - `delete_repository`: Remove repositories (irreversible operation)
  *
  * **Repository Features:**
@@ -356,3 +357,88 @@ export { PullRequestTools } from './pull-request-tools.js';
  * ```
  */
 export { CommitTools } from './commit-tools.js';
+
+// =============================================================================
+// ISSUE TRACKING & PROJECT MANAGEMENT
+// =============================================================================
+
+/**
+ * Issue management tools for comprehensive Bitbucket Issues API operations.
+ *
+ * Provides complete issue tracking capabilities that integrate seamlessly with
+ * existing workspace, repository, branch, pull request, and commit management tools.
+ * Handles the full issue lifecycle from creation to resolution with advanced
+ * project management features.
+ *
+ * **Available Tools:**
+ * - `list_issues`: List repository issues with filtering and sorting
+ * - `get_issue`: Get detailed issue information with full metadata
+ * - `create_issue`: Create new issues with categorization and assignment
+ * - `update_issue`: Update existing issues including state transitions
+ * - `delete_issue`: Delete issues with safety confirmations
+ * - `search_issues`: Text-based search across issue titles and content
+ * - `get_issue_changes`: View complete issue change history
+ * - `get_issue_watchers`: List users watching an issue
+ * - `list_comments`: List comments for an issue with pagination
+ * - `get_comment`: Get specific comment details and metadata
+ * - `add_comment`: Add new comments with markdown support
+ * - `update_comment`: Edit existing comments (author permissions)
+ * - `delete_comment`: Remove comments permanently
+ * - `list_components`: List repository components for categorization
+ * - `get_component`: Get detailed component information
+ * - `list_milestones`: List project milestones with state filtering
+ * - `get_milestone`: Get specific milestone details
+ * - `list_versions`: List project versions with release status
+ * - `get_version`: Get detailed version information
+ * - `assign_issue`: Assign issues to specific users
+ * - `vote_issue`: Vote on issues to show support
+ * - `watch_issue`: Watch/unwatch issues for notifications
+ *
+ * **Issue Features:**
+ * - Full CRUD operations with comprehensive filtering
+ * - Comment and discussion management with markdown support
+ * - Component/milestone/version organization (read-only)
+ * - Advanced operations (assignment, voting, watching)
+ * - Basic issue-PR integration with cross-reference linking
+ * - Support for all issue states, kinds, and priority levels
+ * - Project management integration with components, milestones, and versions
+ *
+ * **Integration with Other Tools:**
+ * - Links with pull requests for issue resolution workflows
+ * - Integrates with repository and branch management
+ * - Supports cross-referencing with commits and PRs
+ * - Compatible with existing workspace and authentication systems
+ *
+ * @example Basic issue management operations
+ * ```typescript
+ * const issueTools = new IssueTools(bitbucketClient);
+ *
+ * // List all open bugs with high priority
+ * const bugs = await issueTools.handleListIssues({
+ *   workspaceSlug: 'my-workspace',
+ *   repoSlug: 'my-repository',
+ *   state: 'open',
+ *   kind: 'bug',
+ *   priority: 'major'
+ * });
+ *
+ * // Create a new enhancement request
+ * const newIssue = await issueTools.handleCreateIssue({
+ *   workspaceSlug: 'my-workspace',
+ *   repoSlug: 'my-repository',
+ *   title: 'Add dark mode support',
+ *   content: 'Users have requested dark mode for better usability',
+ *   kind: 'enhancement',
+ *   priority: 'minor'
+ * });
+ *
+ * // Add a comment to provide updates
+ * const comment = await issueTools.handleAddComment({
+ *   workspaceSlug: 'my-workspace',
+ *   repoSlug: 'my-repository',
+ *   issueId: 123,
+ *   content: 'Working on this feature in the ui-improvements branch'
+ * });
+ * ```
+ */
+export { IssueTools } from './issue-tools.js';

@@ -90,6 +90,23 @@ export const CreateRepositoryInputSchema = z.object({
 });
 
 /**
+ * Schema for updating existing repositories.
+ * Validates repository update parameters allowing modification of key repository settings.
+ */
+export const UpdateRepositoryInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  name: z.string().min(1, 'Repository name is required').max(100, 'Repository name too long').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository name format').optional(),
+  description: z.string().optional(),
+  is_private: z.boolean().optional(),
+  fork_policy: z.enum(['allow_forks', 'no_public_forks', 'no_forks']).optional(),
+  website: z.string().url('Invalid website URL').optional().nullable(),
+  language: z.string().optional(),
+  has_issues: z.boolean().optional(),
+  has_wiki: z.boolean().optional(),
+});
+
+/**
  * Schema for creating new branches.
  * Validates branch creation parameters including target commit reference.
  */
@@ -865,4 +882,513 @@ export function isBranchInput(input: unknown): input is z.infer<typeof BranchInp
  */
 export function isPullRequestInput(input: unknown): input is z.infer<typeof PullRequestInputSchema> {
   return PullRequestInputSchema.safeParse(input).success;
+}
+
+// =============================================================================
+// ISSUE MANAGEMENT TYPES AND SCHEMAS
+// =============================================================================
+
+/**
+ * Issue state enumeration for Bitbucket Issues.
+ * Represents the current status of an issue in the workflow.
+ */
+export const IssueState = z.enum([
+  'new',
+  'open',
+  'resolved',
+  'on hold',
+  'invalid',
+  'duplicate',
+  'wontfix',
+  'closed'
+]);
+
+/**
+ * Issue kind/type enumeration for categorizing issues.
+ * Defines the nature or purpose of the issue.
+ */
+export const IssueKind = z.enum([
+  'bug',
+  'enhancement',
+  'proposal',
+  'task'
+]);
+
+/**
+ * Issue priority enumeration for ranking importance.
+ * Indicates the urgency level for addressing the issue.
+ */
+export const IssuePriority = z.enum([
+  'trivial',
+  'minor',
+  'major',
+  'critical',
+  'blocker'
+]);
+
+/**
+ * Schema for issue content with multiple representations.
+ * Bitbucket stores content in raw, markup, and HTML formats.
+ */
+export const ContentSchema = z.object({
+  /** Raw content as entered by the user */
+  raw: z.string(),
+  /** Markup format (usually markdown) */
+  markup: z.string().default('markdown'),
+  /** HTML-rendered version of the content */
+  html: z.string().optional(),
+});
+
+/**
+ * Schema for user information in issue contexts.
+ * Represents user entities associated with issues.
+ */
+export const UserSchema = z.object({
+  /** User's display name */
+  display_name: z.string(),
+  /** User's unique UUID */
+  uuid: z.string(),
+  /** User's account ID */
+  account_id: z.string(),
+  /** User's nickname/username */
+  nickname: z.string(),
+  /** User type */
+  type: z.literal('user'),
+  /** User links for API navigation */
+  links: z.object({
+    self: z.object({ href: z.string() }),
+    avatar: z.object({ href: z.string() }),
+    html: z.object({ href: z.string() }),
+  }).optional(),
+});
+
+/**
+ * Schema for project components.
+ * Components are used to categorize issues within a repository.
+ */
+export const ComponentSchema = z.object({
+  /** Component ID */
+  id: z.number(),
+  /** Component name */
+  name: z.string(),
+  /** Optional component description */
+  description: z.string().optional(),
+  /** Component links for API navigation */
+  links: z.object({
+    self: z.object({ href: z.string() }),
+  }).optional(),
+});
+
+/**
+ * Schema for project milestones.
+ * Milestones represent release targets or project phases.
+ */
+export const MilestoneSchema = z.object({
+  /** Milestone ID */
+  id: z.number(),
+  /** Milestone name */
+  name: z.string(),
+  /** Optional milestone description */
+  description: z.string().optional(),
+  /** Milestone state (open/closed) */
+  state: z.enum(['open', 'closed']),
+  /** Milestone links for API navigation */
+  links: z.object({
+    self: z.object({ href: z.string() }),
+  }).optional(),
+});
+
+/**
+ * Schema for project versions.
+ * Versions represent specific releases or version targets.
+ */
+export const VersionSchema = z.object({
+  /** Version ID */
+  id: z.number(),
+  /** Version name */
+  name: z.string(),
+  /** Optional version description */
+  description: z.string().optional(),
+  /** Whether the version has been released */
+  released: z.boolean(),
+  /** Version links for API navigation */
+  links: z.object({
+    self: z.object({ href: z.string() }),
+  }).optional(),
+});
+
+/**
+ * Schema for Bitbucket issues.
+ * Represents the complete issue entity with all metadata.
+ */
+export const IssueSchema = z.object({
+  /** Issue ID */
+  id: z.number(),
+  /** Issue title */
+  title: z.string(),
+  /** Issue content/description */
+  content: ContentSchema.optional(),
+  /** Current issue state */
+  state: IssueState,
+  /** Issue type/kind */
+  kind: IssueKind,
+  /** Issue priority level */
+  priority: IssuePriority,
+  /** Associated component */
+  component: ComponentSchema.optional(),
+  /** Associated milestone */
+  milestone: MilestoneSchema.optional(),
+  /** Target version */
+  version: VersionSchema.optional(),
+  /** Assigned user */
+  assignee: UserSchema.optional(),
+  /** User who reported the issue */
+  reporter: UserSchema,
+  /** Issue creation timestamp */
+  created_on: z.string(),
+  /** Issue last update timestamp */
+  updated_on: z.string(),
+  /** Number of votes */
+  votes: z.number().default(0),
+  /** Number of watchers */
+  watches: z.number().default(0),
+  /** Issue type */
+  type: z.literal('issue'),
+  /** Issue links for API navigation */
+  links: z.object({
+    self: z.object({ href: z.string() }),
+    html: z.object({ href: z.string() }),
+    comments: z.object({ href: z.string() }),
+    attachments: z.object({ href: z.string() }),
+    watch: z.object({ href: z.string() }),
+    vote: z.object({ href: z.string() }),
+  }).optional(),
+});
+
+/**
+ * Schema for issue comments.
+ * Represents comments/discussions on issues.
+ */
+export const IssueCommentSchema = z.object({
+  /** Comment ID */
+  id: z.number(),
+  /** Comment content */
+  content: ContentSchema,
+  /** User who created the comment */
+  user: UserSchema,
+  /** Comment creation timestamp */
+  created_on: z.string(),
+  /** Comment last update timestamp */
+  updated_on: z.string(),
+  /** Reference to the parent issue */
+  issue: z.object({
+    id: z.number(),
+  }),
+  /** Comment type */
+  type: z.literal('issue_comment'),
+  /** Comment links for API navigation */
+  links: z.object({
+    self: z.object({ href: z.string() }),
+    html: z.object({ href: z.string() }),
+  }).optional(),
+});
+
+// =============================================================================
+// ISSUE INPUT VALIDATION SCHEMAS
+// =============================================================================
+
+/**
+ * Schema for listing issues with filtering options.
+ * Validates parameters for issue list operations.
+ */
+export const ListIssuesInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  state: IssueState.optional(),
+  kind: IssueKind.optional(),
+  priority: IssuePriority.optional(),
+  component: z.string().optional(),
+  milestone: z.string().optional(),
+  version: z.string().optional(),
+  assignee: z.string().optional(),
+  reporter: z.string().optional(),
+  sort: z.enum(['created_on', 'updated_on', 'priority', 'votes']).optional(),
+  limit: z.number().int().min(1).max(100).default(50),
+});
+
+/**
+ * Schema for getting a specific issue.
+ * Validates parameters for issue retrieval operations.
+ */
+export const GetIssueInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  issue_id: z.number().int().positive('Issue ID must be a positive integer'),
+});
+
+/**
+ * Schema for creating new issues.
+ * Validates parameters for issue creation operations.
+ */
+export const CreateIssueInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  title: z.string().min(1, 'Title is required').max(255, 'Title too long'),
+  content: z.string().optional(),
+  kind: IssueKind.default('task'),
+  priority: IssuePriority.default('minor'),
+  component: z.string().optional(),
+  milestone: z.string().optional(),
+  version: z.string().optional(),
+  assignee: z.string().optional(),
+});
+
+/**
+ * Schema for updating existing issues.
+ * Validates parameters for issue update operations.
+ */
+export const UpdateIssueInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  issue_id: z.number().int().positive('Issue ID must be a positive integer'),
+  title: z.string().min(1, 'Title is required').max(255, 'Title too long').optional(),
+  content: z.string().optional(),
+  state: IssueState.optional(),
+  kind: IssueKind.optional(),
+  priority: IssuePriority.optional(),
+  component: z.string().optional(),
+  milestone: z.string().optional(),
+  version: z.string().optional(),
+  assignee: z.string().optional(),
+});
+
+/**
+ * Schema for deleting issues.
+ * Validates parameters for issue deletion operations.
+ */
+export const DeleteIssueInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  issue_id: z.number().int().positive('Issue ID must be a positive integer'),
+});
+
+/**
+ * Schema for searching issues with text queries.
+ * Validates parameters for issue search operations.
+ */
+export const SearchIssuesInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  query: z.string().min(1, 'Search query is required'),
+  state: IssueState.optional(),
+  kind: IssueKind.optional(),
+  priority: IssuePriority.optional(),
+  limit: z.number().int().min(1).max(100).default(50),
+});
+
+// =============================================================================
+// ISSUE COMMENT INPUT VALIDATION SCHEMAS
+// =============================================================================
+
+/**
+ * Schema for listing issue comments.
+ * Validates parameters for comment list operations.
+ */
+export const ListCommentsInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  issue_id: z.number().int().positive('Issue ID must be a positive integer'),
+  limit: z.number().int().min(1).max(100).default(50),
+});
+
+/**
+ * Schema for getting a specific comment.
+ * Validates parameters for comment retrieval operations.
+ */
+export const GetCommentInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  issue_id: z.number().int().positive('Issue ID must be a positive integer'),
+  comment_id: z.number().int().positive('Comment ID must be a positive integer'),
+});
+
+/**
+ * Schema for adding comments to issues.
+ * Validates parameters for comment creation operations.
+ */
+export const AddCommentInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  issue_id: z.number().int().positive('Issue ID must be a positive integer'),
+  content: z.string().min(1, 'Content is required'),
+});
+
+/**
+ * Schema for updating existing comments.
+ * Validates parameters for comment update operations.
+ */
+export const UpdateCommentInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  issue_id: z.number().int().positive('Issue ID must be a positive integer'),
+  comment_id: z.number().int().positive('Comment ID must be a positive integer'),
+  content: z.string().min(1, 'Content is required'),
+});
+
+/**
+ * Schema for deleting comments.
+ * Validates parameters for comment deletion operations.
+ */
+export const DeleteCommentInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  issue_id: z.number().int().positive('Issue ID must be a positive integer'),
+  comment_id: z.number().int().positive('Comment ID must be a positive integer'),
+});
+
+// =============================================================================
+// COMPONENT/MILESTONE/VERSION INPUT VALIDATION SCHEMAS
+// =============================================================================
+
+/**
+ * Schema for listing components.
+ * Validates parameters for component list operations.
+ */
+export const ListComponentsInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+});
+
+/**
+ * Schema for getting a specific component.
+ * Validates parameters for component retrieval operations.
+ */
+export const GetComponentInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  component_id: z.number().int().positive('Component ID must be a positive integer'),
+});
+
+/**
+ * Schema for listing milestones.
+ * Validates parameters for milestone list operations.
+ */
+export const ListMilestonesInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  state: z.enum(['open', 'closed']).optional(),
+});
+
+/**
+ * Schema for getting a specific milestone.
+ * Validates parameters for milestone retrieval operations.
+ */
+export const GetMilestoneInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  milestone_id: z.number().int().positive('Milestone ID must be a positive integer'),
+});
+
+/**
+ * Schema for listing versions.
+ * Validates parameters for version list operations.
+ */
+export const ListVersionsInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  released: z.boolean().optional(),
+});
+
+/**
+ * Schema for getting a specific version.
+ * Validates parameters for version retrieval operations.
+ */
+export const GetVersionInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  version_id: z.number().int().positive('Version ID must be a positive integer'),
+});
+
+// =============================================================================
+// ADVANCED ISSUE OPERATION SCHEMAS
+// =============================================================================
+
+/**
+ * Schema for assigning issues to users.
+ * Validates parameters for issue assignment operations.
+ */
+export const AssignIssueInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  issue_id: z.number().int().positive('Issue ID must be a positive integer'),
+  assignee: z.string().min(1, 'Assignee username is required'),
+});
+
+/**
+ * Schema for voting on issues.
+ * Validates parameters for issue voting operations.
+ */
+export const VoteIssueInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  issue_id: z.number().int().positive('Issue ID must be a positive integer'),
+});
+
+/**
+ * Schema for watching/unwatching issues.
+ * Validates parameters for issue watch operations.
+ */
+export const WatchIssueInputSchema = z.object({
+  workspace: z.string().min(1, 'Workspace is required').regex(/^[a-zA-Z0-9_-]+$/, 'Invalid workspace format'),
+  repo_slug: z.string().min(1, 'Repository slug is required').regex(/^[a-zA-Z0-9_.-]+$/, 'Invalid repository slug format'),
+  issue_id: z.number().int().positive('Issue ID must be a positive integer'),
+});
+
+// =============================================================================
+// INFERRED TYPESCRIPT TYPES
+// =============================================================================
+
+/** TypeScript type for Issue entities */
+export type Issue = z.infer<typeof IssueSchema>;
+
+/** TypeScript type for Issue Comments */
+export type IssueComment = z.infer<typeof IssueCommentSchema>;
+
+/** TypeScript type for Components */
+export type Component = z.infer<typeof ComponentSchema>;
+
+/** TypeScript type for Milestones */
+export type Milestone = z.infer<typeof MilestoneSchema>;
+
+/** TypeScript type for Versions */
+export type Version = z.infer<typeof VersionSchema>;
+
+/** TypeScript type for User entities */
+export type User = z.infer<typeof UserSchema>;
+
+/** TypeScript type for Content objects */
+export type Content = z.infer<typeof ContentSchema>;
+
+// =============================================================================
+// ISSUE TYPE GUARDS
+// =============================================================================
+
+/**
+ * Type guard to check if input matches issue input schema.
+ *
+ * @param input - Input to validate
+ * @returns True if input is valid issue input
+ */
+export function isIssueInput(input: unknown): input is z.infer<typeof GetIssueInputSchema> {
+  return GetIssueInputSchema.safeParse(input).success;
+}
+
+/**
+ * Type guard to check if input matches comment input schema.
+ *
+ * @param input - Input to validate
+ * @returns True if input is valid comment input
+ */
+export function isCommentInput(input: unknown): input is z.infer<typeof GetCommentInputSchema> {
+  return GetCommentInputSchema.safeParse(input).success;
 }

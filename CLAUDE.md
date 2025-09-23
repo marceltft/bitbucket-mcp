@@ -1,6 +1,6 @@
 # Bitbucket MCP Server
 
-This is a Model Context Protocol (MCP) server that provides comprehensive integration with Bitbucket's API. It enables Claude to interact with Bitbucket repositories, pull requests, branches, commits, and workspace management through a standardized interface.
+This is a Model Context Protocol (MCP) server that provides comprehensive integration with Bitbucket's API. It enables Claude to interact with Bitbucket repositories, pull requests, branches, commits, issues, and workspace management through a standardized interface.
 
 ## Repository Configuration & Context
 

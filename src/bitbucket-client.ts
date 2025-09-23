@@ -18,7 +18,7 @@
  */
 
 import axios, { AxiosInstance, AxiosResponse, AxiosError, AxiosRequestConfig } from 'axios';
-import { PullRequest, Comment, BitbucketApiResponse, Workspace, Repository, Branch, Commit, CommitDiff, BranchingModel, BranchPermissions, DefaultReviewers, AuthenticationError } from './types.js';
+import { PullRequest, Comment, BitbucketApiResponse, Workspace, Repository, Branch, Commit, CommitDiff, BranchingModel, BranchPermissions, DefaultReviewers, AuthenticationError, Issue, IssueComment, Component, Milestone, Version } from './types.js';
 import { BitbucketOAuthService } from './oauth-service.js';
 import { getLogger } from './logger.js';
 import { getErrorHandler } from './error-handler.js';
@@ -641,6 +641,39 @@ export class BitbucketClient {
   }
 
   /**
+   * Updates an existing repository's settings and metadata.
+   *
+   * Allows modification of repository properties including:
+   * - Name and description
+   * - Privacy settings (public/private)
+   * - Fork policies
+   * - Issue and wiki settings
+   * - Website URL and language
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Current unique identifier for the repository
+   * @param payload - Repository update data (only specified fields will be updated)
+   * @returns Promise resolving to the updated repository data
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or update fails
+   */
+  async updateRepository(workspaceSlug: string, repoSlug: string, payload: Partial<{
+    name: string;
+    description: string;
+    is_private: boolean;
+    fork_policy: 'allow_forks' | 'no_public_forks' | 'no_forks';
+    website: string | null;
+    language: string;
+    has_issues: boolean;
+    has_wiki: boolean;
+  }>): Promise<Repository> {
+    return this.put<Repository>(`/repositories/${workspaceSlug}/${repoSlug}`, payload, {
+      operationName: 'update_repository',
+      priority: 1, // High priority for configuration changes
+    });
+  }
+
+  /**
    * Deletes a repository permanently.
    *
    * WARNING: This operation is irreversible and will delete all repository data,
@@ -1163,6 +1196,536 @@ export class BitbucketClient {
     // Since default reviewers are typically not heavily paginated, we'll start with single page
     // but can extend to full pagination if needed
     return response.values;
+  }
+
+  // =============================================================================
+  // ISSUE API METHODS
+  // =============================================================================
+
+  /**
+   * Retrieves issues for a repository with optional filtering.
+   *
+   * Returns a paginated list of issues for the specified repository with support
+   * for filtering by state, kind, priority, assignee, and other criteria.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param params - Optional query parameters for filtering
+   * @returns Promise resolving to paginated issue list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
+  async getIssues(workspaceSlug: string, repoSlug: string, params?: Record<string, string | number>): Promise<BitbucketApiResponse<Issue>> {
+    return this.get<BitbucketApiResponse<Issue>>(`/repositories/${workspaceSlug}/${repoSlug}/issues`, params, {
+      operationName: 'list_issues',
+    });
+  }
+
+  /**
+   * Retrieves all issues for a repository (all pages).
+   *
+   * This method automatically handles pagination to return all issues
+   * across multiple pages. Use this when you need a complete list of issues.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param params - Optional query parameters for filtering
+   * @returns Promise resolving to complete issue list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
+  async getAllIssues(workspaceSlug: string, repoSlug: string, params?: Record<string, string | number>): Promise<Issue[]> {
+    return this.getAllPages<Issue>(`/repositories/${workspaceSlug}/${repoSlug}/issues`, params, {
+      operationName: 'get_all_issues',
+    });
+  }
+
+  /**
+   * Retrieves a specific issue by ID.
+   *
+   * Returns detailed information about a single issue including all metadata,
+   * associated components, milestones, versions, and user assignments.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param issueId - Issue ID number
+   * @returns Promise resolving to issue details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If issue not found or request fails
+   */
+  async getIssue(workspaceSlug: string, repoSlug: string, issueId: number): Promise<Issue> {
+    return this.get<Issue>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}`, undefined, {
+      operationName: 'get_issue',
+    });
+  }
+
+  /**
+   * Creates a new issue in the repository.
+   *
+   * Creates a new issue with the specified title, content, and metadata.
+   * Supports assignment, categorization, and prioritization at creation time.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param payload - Issue creation data
+   * @returns Promise resolving to created issue
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If creation fails or invalid data
+   */
+  async createIssue(workspaceSlug: string, repoSlug: string, payload: Partial<{
+    title: string;
+    content: { raw: string; markup?: string };
+    kind: string;
+    priority: string;
+    component?: { name: string };
+    milestone?: { name: string };
+    version?: { name: string };
+    assignee?: { username: string };
+  }>): Promise<Issue> {
+    return this.post<Issue>(`/repositories/${workspaceSlug}/${repoSlug}/issues`, payload, {
+      operationName: 'create_issue',
+      priority: 2, // Higher priority for creation operations
+    });
+  }
+
+  /**
+   * Updates an existing issue.
+   *
+   * Modifies issue properties including title, content, state, priority,
+   * assignments, and associations with components, milestones, and versions.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param issueId - Issue ID number
+   * @param payload - Issue update data (only specified fields will be updated)
+   * @returns Promise resolving to updated issue
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If issue not found or update fails
+   */
+  async updateIssue(workspaceSlug: string, repoSlug: string, issueId: number, payload: Partial<{
+    title: string;
+    content: { raw: string; markup?: string };
+    state: string;
+    kind: string;
+    priority: string;
+    component?: { name: string };
+    milestone?: { name: string };
+    version?: { name: string };
+    assignee?: { username: string };
+  }>): Promise<Issue> {
+    return this.put<Issue>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}`, payload, {
+      operationName: 'update_issue',
+      priority: 1, // High priority for update operations
+    });
+  }
+
+  /**
+   * Deletes an issue permanently.
+   *
+   * WARNING: This operation is irreversible and will delete the issue
+   * and all associated comments, attachments, and history.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param issueId - Issue ID number
+   * @returns Promise that resolves when deletion is complete
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If issue not found or deletion fails
+   */
+  async deleteIssue(workspaceSlug: string, repoSlug: string, issueId: number): Promise<void> {
+    return this.delete<void>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}`, {
+      operationName: 'delete_issue',
+      priority: 2, // Highest priority for destructive operations
+    });
+  }
+
+  /**
+   * Searches issues using text query.
+   *
+   * Performs a text-based search across issue titles and content with
+   * optional filtering by state, kind, priority, and other criteria.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param query - Search query string
+   * @param params - Optional additional filter parameters
+   * @returns Promise resolving to paginated search results
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If search fails or invalid query
+   */
+  async searchIssues(workspaceSlug: string, repoSlug: string, query: string, params?: Record<string, string | number>): Promise<BitbucketApiResponse<Issue>> {
+    const searchParams = { q: query, ...params };
+    return this.get<BitbucketApiResponse<Issue>>(`/repositories/${workspaceSlug}/${repoSlug}/issues`, searchParams, {
+      operationName: 'search_issues',
+    });
+  }
+
+  /**
+   * Retrieves issue change history.
+   *
+   * Returns the complete change log for an issue showing all modifications,
+   * state transitions, and metadata changes over time.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param issueId - Issue ID number
+   * @returns Promise resolving to issue change history
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If issue not found or request fails
+   */
+  async getIssueChanges(workspaceSlug: string, repoSlug: string, issueId: number): Promise<any> {
+    return this.get<any>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}/changes`, undefined, {
+      operationName: 'get_issue_changes',
+    });
+  }
+
+  /**
+   * Retrieves users watching an issue.
+   *
+   * Returns a list of users who are currently watching the issue
+   * and will receive notifications about changes and comments.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param issueId - Issue ID number
+   * @returns Promise resolving to list of watchers
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If issue not found or request fails
+   */
+  async getIssueWatchers(workspaceSlug: string, repoSlug: string, issueId: number): Promise<any> {
+    return this.get<any>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}/watch`, undefined, {
+      operationName: 'get_issue_watchers',
+    });
+  }
+
+  // =============================================================================
+  // ISSUE COMMENT API METHODS
+  // =============================================================================
+
+  /**
+   * Retrieves comments for an issue.
+   *
+   * Returns a paginated list of comments and discussions for the specified issue.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param issueId - Issue ID number
+   * @param params - Optional query parameters for pagination
+   * @returns Promise resolving to paginated comment list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If issue not found or request fails
+   */
+  async getIssueComments(workspaceSlug: string, repoSlug: string, issueId: number, params?: Record<string, string | number>): Promise<BitbucketApiResponse<IssueComment>> {
+    return this.get<BitbucketApiResponse<IssueComment>>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}/comments`, params, {
+      operationName: 'list_comments',
+    });
+  }
+
+  /**
+   * Retrieves all comments for an issue (all pages).
+   *
+   * This method automatically handles pagination to return all comments
+   * for an issue across multiple pages.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param issueId - Issue ID number
+   * @returns Promise resolving to complete comment list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If issue not found or request fails
+   */
+  async getAllIssueComments(workspaceSlug: string, repoSlug: string, issueId: number): Promise<IssueComment[]> {
+    return this.getAllPages<IssueComment>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}/comments`, undefined, {
+      operationName: 'get_all_issue_comments',
+    });
+  }
+
+  /**
+   * Retrieves a specific issue comment by ID.
+   *
+   * Returns detailed information about a single comment including
+   * content, author, timestamps, and formatting.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param issueId - Issue ID number
+   * @param commentId - Comment ID number
+   * @returns Promise resolving to comment details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If comment not found or request fails
+   */
+  async getIssueComment(workspaceSlug: string, repoSlug: string, issueId: number, commentId: number): Promise<IssueComment> {
+    return this.get<IssueComment>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}/comments/${commentId}`, undefined, {
+      operationName: 'get_comment',
+    });
+  }
+
+  /**
+   * Adds a comment to an issue.
+   *
+   * Creates a new comment on the specified issue with the provided content.
+   * Supports markdown formatting and mentions.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param issueId - Issue ID number
+   * @param content - Comment content (supports markdown)
+   * @returns Promise resolving to created comment
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If creation fails or invalid content
+   */
+  async addIssueComment(workspaceSlug: string, repoSlug: string, issueId: number, content: string): Promise<IssueComment> {
+    const payload = {
+      content: {
+        raw: content,
+        markup: 'markdown'
+      }
+    };
+
+    return this.post<IssueComment>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}/comments`, payload, {
+      operationName: 'add_comment',
+      priority: 2, // Higher priority for creation operations
+    });
+  }
+
+  /**
+   * Updates an existing issue comment.
+   *
+   * Modifies the content of an existing comment. Only the comment author
+   * or users with appropriate permissions can update comments.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param issueId - Issue ID number
+   * @param commentId - Comment ID number
+   * @param content - Updated comment content
+   * @returns Promise resolving to updated comment
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If comment not found or update fails
+   */
+  async updateIssueComment(workspaceSlug: string, repoSlug: string, issueId: number, commentId: number, content: string): Promise<IssueComment> {
+    const payload = {
+      content: {
+        raw: content,
+        markup: 'markdown'
+      }
+    };
+
+    return this.put<IssueComment>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}/comments/${commentId}`, payload, {
+      operationName: 'update_comment',
+      priority: 1, // High priority for update operations
+    });
+  }
+
+  /**
+   * Deletes an issue comment permanently.
+   *
+   * WARNING: This operation is irreversible and will permanently
+   * remove the comment and its history.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param issueId - Issue ID number
+   * @param commentId - Comment ID number
+   * @returns Promise that resolves when deletion is complete
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If comment not found or deletion fails
+   */
+  async deleteIssueComment(workspaceSlug: string, repoSlug: string, issueId: number, commentId: number): Promise<void> {
+    return this.delete<void>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}/comments/${commentId}`, {
+      operationName: 'delete_comment',
+      priority: 2, // Highest priority for destructive operations
+    });
+  }
+
+  // =============================================================================
+  // COMPONENT/MILESTONE/VERSION API METHODS
+  // =============================================================================
+
+  /**
+   * Retrieves components for a repository.
+   *
+   * Returns a list of components used for categorizing issues within the repository.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @returns Promise resolving to component list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
+  async getComponents(workspaceSlug: string, repoSlug: string): Promise<BitbucketApiResponse<Component>> {
+    return this.get<BitbucketApiResponse<Component>>(`/repositories/${workspaceSlug}/${repoSlug}/components`, undefined, {
+      operationName: 'list_components',
+    });
+  }
+
+  /**
+   * Retrieves a specific component by ID.
+   *
+   * Returns detailed information about a single component including
+   * its name, description, and associated metadata.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param componentId - Component ID number
+   * @returns Promise resolving to component details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If component not found or request fails
+   */
+  async getComponent(workspaceSlug: string, repoSlug: string, componentId: number): Promise<Component> {
+    return this.get<Component>(`/repositories/${workspaceSlug}/${repoSlug}/components/${componentId}`, undefined, {
+      operationName: 'get_component',
+    });
+  }
+
+  /**
+   * Retrieves milestones for a repository.
+   *
+   * Returns a list of milestones representing release targets or project phases.
+   * Supports filtering by state (open/closed).
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param params - Optional query parameters for filtering
+   * @returns Promise resolving to milestone list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
+  async getMilestones(workspaceSlug: string, repoSlug: string, params?: Record<string, string>): Promise<BitbucketApiResponse<Milestone>> {
+    return this.get<BitbucketApiResponse<Milestone>>(`/repositories/${workspaceSlug}/${repoSlug}/milestones`, params, {
+      operationName: 'list_milestones',
+    });
+  }
+
+  /**
+   * Retrieves a specific milestone by ID.
+   *
+   * Returns detailed information about a single milestone including
+   * its name, description, state, and associated metadata.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param milestoneId - Milestone ID number
+   * @returns Promise resolving to milestone details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If milestone not found or request fails
+   */
+  async getMilestone(workspaceSlug: string, repoSlug: string, milestoneId: number): Promise<Milestone> {
+    return this.get<Milestone>(`/repositories/${workspaceSlug}/${repoSlug}/milestones/${milestoneId}`, undefined, {
+      operationName: 'get_milestone',
+    });
+  }
+
+  /**
+   * Retrieves versions for a repository.
+   *
+   * Returns a list of versions representing specific releases or version targets.
+   * Supports filtering by release status.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param params - Optional query parameters for filtering
+   * @returns Promise resolving to version list
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If repository not found or request fails
+   */
+  async getVersions(workspaceSlug: string, repoSlug: string, params?: Record<string, string | boolean>): Promise<BitbucketApiResponse<Version>> {
+    return this.get<BitbucketApiResponse<Version>>(`/repositories/${workspaceSlug}/${repoSlug}/versions`, params, {
+      operationName: 'list_versions',
+    });
+  }
+
+  /**
+   * Retrieves a specific version by ID.
+   *
+   * Returns detailed information about a single version including
+   * its name, description, release status, and associated metadata.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param versionId - Version ID number
+   * @returns Promise resolving to version details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If version not found or request fails
+   */
+  async getVersion(workspaceSlug: string, repoSlug: string, versionId: number): Promise<Version> {
+    return this.get<Version>(`/repositories/${workspaceSlug}/${repoSlug}/versions/${versionId}`, undefined, {
+      operationName: 'get_version',
+    });
+  }
+
+  // =============================================================================
+  // ADVANCED ISSUE OPERATIONS
+  // =============================================================================
+
+  /**
+   * Assigns an issue to a user.
+   *
+   * Sets or changes the assignee for an issue. The assignee will receive
+   * notifications about issue changes and is responsible for resolution.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param issueId - Issue ID number
+   * @param assignee - Username of the user to assign
+   * @returns Promise resolving to updated issue
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If assignment fails or user not found
+   */
+  async assignIssue(workspaceSlug: string, repoSlug: string, issueId: number, assignee: string): Promise<Issue> {
+    const payload = {
+      assignee: { username: assignee }
+    };
+
+    return this.put<Issue>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}`, payload, {
+      operationName: 'assign_issue',
+      priority: 1, // High priority for assignment operations
+    });
+  }
+
+  /**
+   * Votes for an issue.
+   *
+   * Registers a vote for the issue, indicating user interest or support.
+   * Each user can vote once per issue.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param issueId - Issue ID number
+   * @returns Promise that resolves when vote is recorded
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If voting fails or already voted
+   */
+  async voteIssue(workspaceSlug: string, repoSlug: string, issueId: number): Promise<void> {
+    return this.put<void>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}/vote`, {}, {
+      operationName: 'vote_issue',
+    });
+  }
+
+  /**
+   * Watches or unwatches an issue.
+   *
+   * Adds or removes the current user from the issue's watch list.
+   * Watchers receive notifications about issue changes and comments.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param issueId - Issue ID number
+   * @param watch - True to watch, false to unwatch (default: true)
+   * @returns Promise that resolves when watch status is updated
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If operation fails
+   */
+  async watchIssue(workspaceSlug: string, repoSlug: string, issueId: number, watch: boolean = true): Promise<void> {
+    if (watch) {
+      return this.put<void>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}/watch`, {}, {
+        operationName: 'watch_issue',
+      });
+    } else {
+      return this.delete<void>(`/repositories/${workspaceSlug}/${repoSlug}/issues/${issueId}/watch`, {
+        operationName: 'unwatch_issue',
+      });
+    }
   }
 
   // =============================================================================
