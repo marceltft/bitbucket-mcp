@@ -125,10 +125,14 @@ class BitbucketMCPServer {
    * @throws {Error} If configuration validation fails or required environment variables are missing
    */
   constructor() {
+    // Initialize configuration first to get version
+    this.configManager = ConfigManager.getInstance();
+    const serverConfig = this.configManager.getServerConfig();
+
     this.server = new Server(
       {
         name: 'bitbucket-mcp',
-        version: '1.0.0',
+        version: serverConfig.version, // Use dynamic version from package.json
       },
       {
         capabilities: {
@@ -137,8 +141,7 @@ class BitbucketMCPServer {
       }
     );
 
-    // Initialize configuration and services
-    this.configManager = ConfigManager.getInstance();
+    // Initialize services
     this.initializeServices();
   }
 
@@ -173,7 +176,7 @@ class BitbucketMCPServer {
       this.logger = createLogger({
         level: serverConfig.logLevel,
         service: 'bitbucket-mcp',
-        version: '1.0.0',
+        version: serverConfig.version, // Use dynamic version from package.json
         logging: serverConfig.logging,
       });
 

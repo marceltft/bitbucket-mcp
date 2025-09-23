@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ServerConfigSchema, type ServerConfig, EnhancedBitbucketOAuthConfigSchema, type EnhancedBitbucketOAuthConfig } from './types.js';
+import { getVersion } from './version.js';
 
 // Environment variable schema
 const EnvironmentSchema = z.object({
@@ -130,6 +131,7 @@ export class ConfigManager {
   private buildConfigs(): void {
     // Build server configuration
     const serverConfigInput = {
+      version: getVersion(), // Load version dynamically from package.json
       port: this.environment.MCP_SERVER_PORT,
       logLevel: this.environment.LOG_LEVEL,
       logging: {

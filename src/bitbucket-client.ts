@@ -14,7 +14,6 @@
  * - Priority-based request queuing for optimal API usage
  *
  * @author Bitbucket MCP Team
- * @version 1.0.0
  */
 
 import axios, { AxiosInstance, AxiosResponse, AxiosError, AxiosRequestConfig } from 'axios';

@@ -14,7 +14,6 @@
  * - Security measures for callback validation
  *
  * @author Bitbucket MCP Team
- * @version 1.0.0
  */
 
 import type { Application, Request, Response } from 'express';
