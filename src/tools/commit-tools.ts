@@ -1,14 +1,48 @@
 /**
- * @fileoverview Commit management tools for Bitbucket MCP server.
+ * @fileoverview Comprehensive commit management tools for Bitbucket MCP server.
  *
- * This module provides tools for working with Git commits in Bitbucket repositories:
- * - List commits with optional branch and filtering
- * - Get detailed information about specific commits
- * - Retrieve commit diffs and patches
+ * This module provides sophisticated tools for Git commit analysis and management
+ * within Bitbucket repositories. It enables Claude to perform detailed code history
+ * analysis, change tracking, and commit-level operations through the MCP protocol.
  *
- * All tools follow the established patterns for validation, error handling,
- * and response formatting used throughout the MCP server.
+ * ## Core Functionality
+ * 
+ * - **Commit Discovery**: List and filter commits across repository history
+ * - **Detailed Analysis**: Inspect individual commits with comprehensive metadata
+ * - **Change Visualization**: Generate diffs to understand what changed between commits
+ * - **Patch Generation**: Create Git-compatible patches for external tooling integration
  *
+ * ## Integration Capabilities
+ * 
+ * - **Branch Analysis**: Filter commits by branch for targeted history review
+ * - **File-Level Filtering**: Focus on specific files or directories
+ * - **Context Control**: Adjust diff context for optimal change visualization
+ * - **Format Flexibility**: Support both unified diff and patch formats
+ *
+ * ## Design Principles
+ * 
+ * All tools follow established MCP server patterns:
+ * - Comprehensive input validation using Zod schemas
+ * - Robust error handling with descriptive messages
+ * - Consistent response formatting for seamless Claude integration
+ * - Extensive logging for debugging and monitoring
+ * 
+ * @example
+ * ```typescript
+ * // Analyze recent commits on main branch
+ * const commits = await commitTools.listCommits({
+ *   workspaceSlug: 'my-org',
+ *   repoSlug: 'my-project',
+ *   branch: 'main'
+ * });
+ * 
+ * // Get detailed diff for a specific commit
+ * const diff = await commitTools.getCommitDiff({
+ *   workspaceSlug: 'my-org',
+ *   repoSlug: 'my-project',
+ *   commitHash: 'abc123def456'
+ * });
+ * ```
  */
 
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
@@ -16,22 +50,105 @@ import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
 import { BitbucketClient } from '../clients/index.js';
 
 /**
- * Tools for managing Git commits in Bitbucket repositories.
+ * Comprehensive Git commit management tools for Bitbucket repository analysis.
  *
- * This class provides comprehensive commit management functionality including:
- * - Listing commits with optional filtering by branch
- * - Retrieving detailed commit information
- * - Getting commit diffs to see what changed
- * - Fetching commit patches for applying changes
+ * This class provides sophisticated commit analysis and management capabilities,
+ * enabling detailed exploration of repository history, change tracking, and
+ * code evolution analysis. It serves as the primary interface for commit-level
+ * operations within the MCP server architecture.
  *
- * All operations validate inputs and provide detailed error messages for
- * invalid commit hashes, missing repositories, or access permission issues.
+ * ## Commit Analysis Capabilities
  *
- * @example
+ * ### Historical Analysis
+ * - **Commit Listing**: Enumerate commits with flexible filtering options
+ * - **Branch-Specific History**: Focus analysis on specific development branches
+ * - **Temporal Filtering**: Use include/exclude patterns for targeted analysis
+ * - **Pagination Support**: Handle large repositories with efficient data retrieval
+ *
+ * ### Detailed Inspection
+ * - **Commit Metadata**: Access author, timestamp, message, and parent information
+ * - **Change Statistics**: Understand the scope and impact of individual commits
+ * - **File Modifications**: See which files were added, modified, or deleted
+ * - **Merge Analysis**: Identify merge commits and their relationships
+ *
+ * ### Change Visualization
+ * - **Unified Diffs**: Generate standard unified diff format for change review
+ * - **Context Control**: Adjust context lines for optimal diff readability
+ * - **File-Specific Diffs**: Focus on specific files within large commits
+ * - **Syntax-Aware Formatting**: Leverage Bitbucket's enhanced diff presentation
+ *
+ * ### Integration Support
+ * - **Patch Generation**: Create Git-compatible patches for external tooling
+ * - **CI/CD Integration**: Support automated workflows and deployment pipelines
+ * - **Code Review Tools**: Enable integration with external review systems
+ * - **Migration Support**: Facilitate repository migration and synchronization
+ *
+ * ## Use Cases and Workflows
+ *
+ * ### Code Review and Analysis
+ * - Examine commit history to understand code evolution
+ * - Generate diffs for manual or automated code review
+ * - Track changes across development branches
+ * - Identify problematic commits or regression sources
+ *
+ * ### Documentation and Reporting
+ * - Generate change logs and release notes
+ * - Create audit trails for compliance requirements
+ * - Analyze development patterns and contributor activity
+ * - Support project management and planning activities
+ *
+ * ### Development Support
+ * - Create patches for selective change application
+ * - Support cherry-picking and backporting workflows
+ * - Enable advanced Git operations through external tooling
+ * - Facilitate repository maintenance and cleanup
+ *
+ * ## Security and Validation
+ *
+ * All operations include comprehensive security measures:
+ * - **Input Validation**: SHA-1 hash format validation and sanitization
+ * - **Access Control**: Repository permission verification before operations
+ * - **Error Handling**: Graceful handling of invalid commits or missing data
+ * - **Audit Logging**: Complete operation tracking for security and debugging
+ *
+ * @example Basic commit analysis workflow
  * ```typescript
  * const commitTools = new CommitTools(bitbucketClient);
- * const tools = commitTools.getTools();
- * const handlers = commitTools.getHandlers();
+ *
+ * // Discover recent commits on main branch
+ * const recentCommits = await commitTools.handleListCommits({
+ *   workspaceSlug: 'my-organization',
+ *   repoSlug: 'my-project',
+ *   branch: 'main'
+ * });
+ *
+ * // Analyze a specific commit in detail
+ * const commitDetails = await commitTools.handleGetCommit({
+ *   workspaceSlug: 'my-organization',
+ *   repoSlug: 'my-project',
+ *   commitHash: 'abc123def456789'
+ * });
+ *
+ * // Generate diff to understand changes
+ * const commitDiff = await commitTools.handleGetCommitDiff({
+ *   workspaceSlug: 'my-organization',
+ *   repoSlug: 'my-project',
+ *   commitHash: 'abc123def456789',
+ *   context: 5  // 5 lines of context around changes
+ * });
+ * ```
+ *
+ * @example Advanced patch generation
+ * ```typescript
+ * // Generate Git-compatible patch for external application
+ * const patch = await commitTools.handleGetCommitPatch({
+ *   workspaceSlug: 'my-organization',
+ *   repoSlug: 'my-project',
+ *   commitHash: 'abc123def456789'
+ * });
+ *
+ * // Patch can be applied using: git apply patch_content
+ * console.log('Generated patch for commit:', patch);
  * ```
  */
 export class CommitTools extends BaseTool {

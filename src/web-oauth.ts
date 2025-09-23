@@ -57,7 +57,22 @@ export class OAuthWebService implements WebServiceModule, HealthProvider {
   /**
    * Set the OAuth callback handler function.
    *
+   * The callback handler is responsible for processing the authorization code
+   * received from the OAuth provider and exchanging it for access tokens.
+   * This function is called when users complete the OAuth authorization flow.
+   *
    * @param handler - Function to handle OAuth authorization callbacks
+   * @example
+   * ```typescript
+   * oauthService.setCallbackHandler(async (code, state, error) => {
+   *   if (error) {
+   *     console.error('OAuth error:', error);
+   *     return;
+   *   }
+   *   const tokens = await exchangeCodeForTokens(code);
+   *   await storeTokens(tokens);
+   * });
+   * ```
    */
   setCallbackHandler(handler: OAuthCallbackHandler): void {
     this.callbackHandler = handler;
@@ -68,6 +83,12 @@ export class OAuthWebService implements WebServiceModule, HealthProvider {
 
   /**
    * Initialize the OAuth service.
+   *
+   * Performs validation of the OAuth configuration and prepares the service
+   * for handling OAuth callbacks. This method must be called before the
+   * service can process any OAuth requests.
+   *
+   * @throws {Error} If initialization fails
    */
   async initialize(): Promise<void> {
     this.logger.info('Initializing OAuth web service', {
@@ -94,8 +115,23 @@ export class OAuthWebService implements WebServiceModule, HealthProvider {
   /**
    * Register OAuth routes with the Express application.
    *
+   * Sets up the following OAuth endpoints:
+   * - GET {basePath}/callback - OAuth authorization callback endpoint
+   * - GET {basePath}/oauth/success - OAuth success page
+   * - GET {basePath}/oauth/error - OAuth error page
+   *
+   * The callback endpoint is where OAuth providers redirect users after
+   * authorization. The success and error pages provide user-friendly
+   * feedback about the OAuth flow completion.
+   *
    * @param app - Express application instance
-   * @param basePath - Base path for OAuth routes
+   * @param basePath - Base path for OAuth routes (e.g., '', '/api', '/auth')
+   * @example
+   * ```typescript
+   * const app = express();
+   * oauthService.registerRoutes(app, '/auth');
+   * // Registers: /auth/callback, /auth/oauth/success, /auth/oauth/error
+   * ```
    */
   registerRoutes(app: Application, basePath: string): void {
     if (!this.enabled) {
@@ -137,8 +173,24 @@ export class OAuthWebService implements WebServiceModule, HealthProvider {
   /**
    * Handle OAuth authorization callback.
    *
-   * @param req - Express request object
-   * @param res - Express response object
+   * Processes the OAuth authorization callback from the provider. This method:
+   * 1. Extracts the authorization code, state, and error from query parameters
+   * 2. Validates the authorization code
+   * 3. Calls the registered callback handler to exchange code for tokens
+   * 4. Renders appropriate success or error page
+   *
+   * Expected query parameters:
+   * - code: Authorization code from OAuth provider
+   * - state: Optional state parameter for CSRF protection
+   * - error: Error code if authorization failed
+   *
+   * @param req - Express request object containing OAuth callback data
+   * @param res - Express response object for sending HTML response
+   * @example
+   * ```
+   * // OAuth provider redirects to:
+   * // http://localhost:8080/callback?code=abc123&state=xyz789
+   * ```
    */
   private async handleOAuthCallback(req: Request, res: Response): Promise<void> {
     const startTime = Date.now();
@@ -226,6 +278,13 @@ export class OAuthWebService implements WebServiceModule, HealthProvider {
   /**
    * Render OAuth success page.
    *
+   * Displays a user-friendly success page after successful OAuth authorization.
+   * The page includes:
+   * - Success confirmation message
+   * - Auto-close functionality
+   * - Manual close button
+   * - Countdown timer
+   *
    * @param req - Express request object
    * @param res - Express response object
    */
@@ -236,7 +295,18 @@ export class OAuthWebService implements WebServiceModule, HealthProvider {
   /**
    * Render OAuth error page.
    *
-   * @param req - Express request object
+   * Displays a user-friendly error page when OAuth authorization fails.
+   * The page includes:
+   * - Error details from query parameters
+   * - User-friendly error descriptions
+   * - Navigation options (go back)
+   * - Contact information for support
+   *
+   * Expected query parameters:
+   * - error: Error code from OAuth provider
+   * - error_description: Detailed error description
+   *
+   * @param req - Express request object containing error information
    * @param res - Express response object
    */
   private renderErrorPage(req: Request, res: Response): void {
@@ -253,7 +323,14 @@ export class OAuthWebService implements WebServiceModule, HealthProvider {
   /**
    * Generate HTML for OAuth success page.
    *
-   * @returns HTML string for success page
+   * Creates a responsive, visually appealing success page with:
+   * - Modern CSS styling with gradient background
+   * - Responsive design for mobile and desktop
+   * - Accessibility features (proper semantic HTML)
+   * - JavaScript for auto-close functionality
+   * - Visual feedback with success icon and colors
+   *
+   * @returns Complete HTML document as string
    */
   private generateSuccessHtml(): string {
     return `
@@ -316,10 +393,17 @@ export class OAuthWebService implements WebServiceModule, HealthProvider {
   /**
    * Generate HTML for OAuth error page.
    *
-   * @param title - Error page title
-   * @param error - Error message
-   * @param description - Error description
-   * @returns HTML string for error page
+   * Creates a responsive, user-friendly error page with:
+   * - Clear error messaging and descriptions
+   * - Visual error indicators (red color scheme, error icon)
+   * - Navigation options for user recovery
+   * - Responsive design for all screen sizes
+   * - Proper HTML structure for accessibility
+   *
+   * @param title - Error page title displayed as main heading
+   * @param error - Primary error message
+   * @param description - Detailed error description and recovery instructions
+   * @returns Complete HTML document as string
    */
   private generateErrorHtml(title: string, error: string, description: string): string {
     return `
@@ -373,9 +457,18 @@ export class OAuthWebService implements WebServiceModule, HealthProvider {
   /**
    * Get OAuth callback URL.
    *
-   * @param baseUrl - Base URL of the web server
-   * @param basePath - Base path for routes
-   * @returns Complete OAuth callback URL
+   * Constructs the complete OAuth callback URL that should be registered
+   * with the OAuth provider. This URL is where the provider will redirect
+   * users after they complete the authorization process.
+   *
+   * @param baseUrl - Base URL of the web server (e.g., "http://localhost:8080")
+   * @param basePath - Base path for routes (e.g., '', '/api', '/auth')
+   * @returns Complete OAuth callback URL ready for provider registration
+   * @example
+   * ```typescript
+   * const callbackUrl = service.getCallbackUrl('http://localhost:8080', '/auth');
+   * // Returns: "http://localhost:8080/auth/callback"
+   * ```
    */
   getCallbackUrl(baseUrl: string, basePath: string = ''): string {
     const callbackPath = this.config.paths?.callback || '/callback';
@@ -384,6 +477,14 @@ export class OAuthWebService implements WebServiceModule, HealthProvider {
 
   /**
    * Cleanup resources when shutting down.
+   *
+   * Performs graceful cleanup of the OAuth service:
+   * - Resets initialization state
+   * - Clears any pending OAuth state
+   * - Logs cleanup completion
+   *
+   * This method is called when the web server shuts down to ensure
+   * proper resource cleanup and state management.
    */
   async cleanup(): Promise<void> {
     this.logger.info('Cleaning up OAuth web service', {
@@ -401,7 +502,11 @@ export class OAuthWebService implements WebServiceModule, HealthProvider {
   /**
    * Get service information.
    *
-   * @returns Service configuration and status
+   * Returns comprehensive information about the OAuth service state
+   * including configuration, operational status, and capabilities.
+   * Used for monitoring, debugging, and service discovery.
+   *
+   * @returns Object containing service name, status, configuration, and paths
    */
   getInfo(): Record<string, any> {
     return {
@@ -416,7 +521,16 @@ export class OAuthWebService implements WebServiceModule, HealthProvider {
   /**
    * Get health status of the OAuth service.
    *
-   * @returns Health information
+   * Evaluates the current health of the OAuth service based on:
+   * - Whether the service is enabled in configuration
+   * - Initialization status
+   * - Presence of required callback handler
+   *
+   * Health status meanings:
+   * - 'healthy': Service is enabled, initialized, and ready to handle OAuth flows
+   * - 'unhealthy': Service is disabled or not properly initialized
+   *
+   * @returns Health information object with status, message, and diagnostic details
    */
   getHealth(): HealthInfo {
     const status = this.enabled && this.isInitialized ? 'healthy' : 'unhealthy';
@@ -441,8 +555,24 @@ export class OAuthWebService implements WebServiceModule, HealthProvider {
 /**
  * Factory function to create OAuth web service instance.
  *
- * @param config - OAuth service configuration
- * @returns OAuth web service instance
+ * Convenience function for creating a new OAuthWebService with the provided
+ * configuration. Useful for dependency injection, testing, and modular setup.
+ *
+ * @param config - OAuth service configuration including paths and callback handler
+ * @returns Configured OAuth web service instance ready for registration
+ * @example
+ * ```typescript
+ * const config = {
+ *   enabled: true,
+ *   callbackHandler: async (code) => { /* handle code */ },
+ *   paths: {
+ *     callback: '/oauth/callback',
+ *     success: '/oauth/success',
+ *     error: '/oauth/error'
+ *   }
+ * };
+ * const oauthService = createOAuthWebService(config);
+ * ```
  */
 export function createOAuthWebService(config: OAuthServiceConfig): OAuthWebService {
   return new OAuthWebService(config);

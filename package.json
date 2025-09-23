@@ -1,7 +1,7 @@
 {
   "name": "bitbucket-mcp",
   "version": "1.0.0",
-  "description": "MCP server for Bitbucket API integration, focused on pull request operations",
+  "description": "Comprehensive Model Context Protocol (MCP) server for Bitbucket API integration with OAuth 2.0 authentication, supporting repositories, pull requests, branches, commits, and workspace management",
   "main": "dist/index.js",
   "type": "module",
   "scripts": {
@@ -13,11 +13,21 @@
   },
   "keywords": [
     "mcp",
+    "model-context-protocol",
     "bitbucket",
+    "bitbucket-api",
     "api",
-    "pull-requests"
+    "oauth2",
+    "pull-requests",
+    "repositories",
+    "branches",
+    "commits",
+    "git",
+    "atlassian",
+    "typescript",
+    "claude"
   ],
-  "author": "",
+  "author": "Health Care Logistics, Inc.",
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",

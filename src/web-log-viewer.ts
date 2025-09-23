@@ -54,6 +54,12 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
 
   /**
    * Initialize the log viewer service.
+   *
+   * Prepares the log viewer for operation by validating configuration
+   * and checking for required dependencies. The service can operate with
+   * limited functionality even without a transport manager.
+   *
+   * @throws {Error} If critical initialization steps fail
    */
   async initialize(): Promise<void> {
     this.logger.info('Initializing log viewer service', {
@@ -81,8 +87,22 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
   /**
    * Register log viewer routes with the Express application.
    *
+   * Sets up the following endpoints:
+   * - GET {basePath}/ - Main log viewer web interface
+   * - GET {basePath}/api/logs - REST API for retrieving log entries
+   * - GET {basePath}/api/status - Service status and statistics
+   * - GET {basePath}/api/health - Health check endpoint
+   *
+   * The main interface provides a real-time web-based log viewer with
+   * filtering, search, and live streaming capabilities via WebSocket.
+   *
    * @param app - Express application instance
-   * @param basePath - Base path for log viewer routes
+   * @param basePath - Base path for log viewer routes (e.g., '', '/logs', '/admin')
+   * @example
+   * ```typescript
+   * logViewer.registerRoutes(app, '/admin');
+   * // Available at: /admin/, /admin/api/logs, /admin/api/status
+   * ```
    */
   registerRoutes(app: Application, basePath: string): void {
     if (!this.enabled) {
@@ -125,6 +145,18 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
 
   /**
    * Serve the main log viewer interface.
+   *
+   * Renders a complete HTML page with embedded JavaScript for real-time
+   * log viewing. The interface includes:
+   * - Real-time log streaming via WebSocket
+   * - Filtering by log level, operation, and search terms
+   * - Expandable log entries with metadata details
+   * - Dark/light theme toggle
+   * - Connection status indicators
+   * - Responsive design for mobile and desktop
+   *
+   * @param req - Express request object
+   * @param res - Express response object
    */
   private serveLogViewerInterface(req: Request, res: Response): void {
     try {
@@ -138,6 +170,25 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
 
   /**
    * Handle logs API request.
+   *
+   * REST endpoint for retrieving recent log entries. Supports query parameters:
+   * - limit: Maximum number of log entries to return (default: 100, max: configured limit)
+   *
+   * Response format:
+   * ```json
+   * {
+   *   "success": true,
+   *   "logs": [...],
+   *   "total": 150,
+   *   "limit": 100
+   * }
+   * ```
+   *
+   * All log entries are sanitized to remove sensitive information before
+   * being sent to the client.
+   *
+   * @param req - Express request object with optional query parameters
+   * @param res - Express response object
    */
   private handleLogsRequest(req: Request, res: Response): void {
     try {
@@ -162,6 +213,19 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
 
   /**
    * Handle status API request.
+   *
+   * Returns comprehensive status information about the log viewer service:
+   * - Service name and enabled status
+   * - Initialization state
+   * - Number of connected WebSocket clients
+   * - Total number of stored log entries
+   * - Transport manager status
+   * - Current timestamp
+   *
+   * This endpoint is useful for monitoring and debugging the log viewer.
+   *
+   * @param req - Express request object
+   * @param res - Express response object
    */
   private handleStatusRequest(req: Request, res: Response): void {
     try {
@@ -190,7 +254,24 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
   /**
    * Setup WebSocket server for real-time log streaming.
    *
+   * Creates a WebSocket server attached to the HTTP server for real-time
+   * log streaming to web clients. Features include:
+   * - Automatic client connection management
+   * - Real-time log broadcasting to all connected clients
+   * - Message handling for client commands (ping, history requests)
+   * - Graceful handling of client disconnections and errors
+   * - Integration with transport manager for log access
+   *
+   * Client message types supported:
+   * - ping: Connection health check (responds with pong)
+   * - get_history: Request recent log entries
+   *
    * @param server - HTTP server instance to attach WebSocket to
+   * @example
+   * ```typescript
+   * const server = http.createServer(app);
+   * logViewer.setupWebSocket(server);
+   * ```
    */
   setupWebSocket(server: any): void {
     if (!this.enabled || !this.config.enableWebSocket) {
@@ -258,6 +339,16 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
 
   /**
    * Handle WebSocket messages from clients.
+   *
+   * Processes incoming WebSocket messages and responds appropriately:
+   * - 'ping': Responds with 'pong' for connection health checks
+   * - 'get_history': Sends recent log entries based on requested count
+   * - Unknown types: Logs warning and ignores
+   *
+   * All responses are sent as JSON with a 'type' field indicating the message type.
+   *
+   * @param ws - WebSocket connection instance
+   * @param message - Parsed JSON message from client
    */
   private handleWebSocketMessage(ws: any, message: any): void {
     switch (message.type) {
@@ -285,6 +376,21 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
 
   /**
    * Sanitize log entry to remove sensitive information before sending to client.
+   *
+   * Removes or redacts sensitive information from log entries to prevent
+   * accidental exposure of credentials, tokens, or other confidential data.
+   *
+   * Sanitization includes:
+   * - Redacting known sensitive field names (accessToken, password, etc.)
+   * - Pattern-based detection of tokens and secrets
+   * - Recursive sanitization of nested objects
+   * - Base64 and hex string detection for potential tokens
+   *
+   * This security measure ensures that even if logs contain sensitive data,
+   * it won't be exposed through the web interface.
+   *
+   * @param entry - Original log entry that may contain sensitive data
+   * @returns Sanitized log entry safe for client transmission
    */
   private sanitizeLogEntry(entry: any): any {
     if (!this.config.security?.sanitizeLogs) {
@@ -315,6 +421,12 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
 
   /**
    * Recursively sanitize nested objects.
+   *
+   * Traverses object properties recursively to identify and redact
+   * sensitive values at any depth. This ensures comprehensive
+   * sanitization of complex log structures.
+   *
+   * @param obj - Object to sanitize (modified in place)
    */
   private sanitizeNestedObject(obj: any): void {
     if (typeof obj !== 'object' || obj === null) return;
@@ -330,6 +442,18 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
 
   /**
    * Check if a value appears to be sensitive data.
+   *
+   * Uses multiple heuristics to identify potentially sensitive values:
+   * 1. Field name patterns (token, secret, password, key, auth)
+   * 2. Custom patterns from configuration
+   * 3. Value pattern analysis (base64-like strings over 20 characters)
+   *
+   * This multi-layered approach helps catch various forms of sensitive
+   * data that might not be caught by field name alone.
+   *
+   * @param key - Field name to check
+   * @param value - Field value to analyze
+   * @returns True if the value appears to be sensitive
    */
   private isSensitiveValue(key: string, value: string): boolean {
     const defaultPatterns = [
@@ -358,6 +482,15 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
 
   /**
    * Cleanup resources when shutting down.
+   *
+   * Performs graceful shutdown of the log viewer service:
+   * 1. Closes all active WebSocket connections
+   * 2. Shuts down the WebSocket server
+   * 3. Clears client connection tracking
+   * 4. Resets initialization state
+   *
+   * This ensures that all resources are properly released and no
+   * connections are left hanging when the service stops.
    */
   async cleanup(): Promise<void> {
     this.logger.info('Cleaning up log viewer service', {
@@ -388,6 +521,18 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
 
   /**
    * Get service information.
+   *
+   * Returns comprehensive information about the log viewer service
+   * configuration and current state. Used for service discovery,
+   * monitoring, and debugging.
+   *
+   * Information includes:
+   * - Service identification and status
+   * - Current connection count
+   * - Configuration settings (paths, limits, WebSocket status)
+   * - Transport manager availability
+   *
+   * @returns Service information object
    */
   getInfo(): Record<string, any> {
     return {
@@ -404,6 +549,18 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
 
   /**
    * Get health status of the log viewer service.
+   *
+   * Evaluates the service health based on multiple factors:
+   * - Service enabled status
+   * - Initialization completion
+   * - Transport manager availability
+   *
+   * Health status meanings:
+   * - 'healthy': Service fully operational with transport manager
+   * - 'degraded': Service running but without transport manager (limited functionality)
+   * - 'unhealthy': Service disabled or not initialized
+   *
+   * @returns Health information with status, message, and diagnostic details
    */
   getHealth(): HealthInfo {
     let status: 'healthy' | 'unhealthy' | 'degraded';
@@ -440,6 +597,12 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
 
   /**
    * Get the WebSocket server instance for external management.
+   *
+   * Provides access to the underlying WebSocket server for advanced
+   * management scenarios. Use with caution as direct manipulation
+   * could interfere with the log viewer's operation.
+   *
+   * @returns WebSocket server instance or undefined if not initialized
    */
   getWebSocketServer(): WebSocketServer | undefined {
     return this.wss;
@@ -447,6 +610,24 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
 
   /**
    * Generate the HTML for the log viewer interface.
+   *
+   * Creates a complete, self-contained HTML page with embedded CSS and JavaScript
+   * for the log viewer interface. Features include:
+   *
+   * - Responsive design using Tailwind CSS
+   * - Dark/light theme support with persistence
+   * - Real-time WebSocket connection management
+   * - Advanced filtering (level, operation, search)
+   * - Expandable log entries with JSON metadata
+   * - Auto-scroll detection and manual controls
+   * - Connection status indicators
+   * - Automatic reconnection with countdown
+   * - Modern UI with gradient backgrounds and smooth transitions
+   *
+   * The interface is fully self-contained and doesn't require external
+   * dependencies beyond the Tailwind CSS CDN.
+   *
+   * @returns Complete HTML document as string
    */
   private generateLogViewerHTML(): string {
     const currentTime = new Date().toISOString();
@@ -1025,6 +1206,24 @@ export class WebLogViewerService implements WebServiceModule, HealthProvider {
 
 /**
  * Create and configure a web log viewer service instance.
+ *
+ * Factory function for creating a new WebLogViewerService with the provided
+ * configuration and optional transport manager. This is the recommended way
+ * to create log viewer instances for consistency and testing.
+ *
+ * @param config - Log viewer service configuration
+ * @param transportManager - Optional transport manager for log access
+ * @returns Configured log viewer service instance
+ * @example
+ * ```typescript
+ * const config = {
+ *   enabled: true,
+ *   maxLogs: 1000,
+ *   enableWebSocket: true,
+ *   security: { sanitizeLogs: true }
+ * };
+ * const logViewer = createWebLogViewerService(config, transportManager);
+ * ```
  */
 export function createWebLogViewerService(
   config: LogViewerServiceConfig,
@@ -1040,7 +1239,15 @@ interface LegacyWebLogViewerConfig {
   basePath?: string;
 }
 
-// Legacy export for backward compatibility
+/**
+ * Legacy WebLogViewer class for backward compatibility.
+ *
+ * This class extends WebLogViewerService to maintain compatibility with
+ * existing code that uses the old WebLogViewer interface. New code should
+ * use WebLogViewerService directly.
+ *
+ * @deprecated Use WebLogViewerService instead
+ */
 export class WebLogViewer extends WebLogViewerService {
   constructor(config: LegacyWebLogViewerConfig, transportManager?: LogTransportManager) {
     const serviceConfig: LogViewerServiceConfig = {
@@ -1060,6 +1267,17 @@ export class WebLogViewer extends WebLogViewerService {
   }
 }
 
+/**
+ * Create a legacy WebLogViewer instance.
+ *
+ * Factory function for backward compatibility. New code should use
+ * createWebLogViewerService instead.
+ *
+ * @param config - Legacy configuration object
+ * @param transportManager - Optional transport manager
+ * @returns WebLogViewer instance
+ * @deprecated Use createWebLogViewerService instead
+ */
 export function createWebLogViewer(
   config: LegacyWebLogViewerConfig,
   transportManager?: LogTransportManager

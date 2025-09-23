@@ -1,3 +1,17 @@
+/**
+ * @fileoverview Secure token storage system for OAuth credentials.
+ *
+ * This module provides encrypted storage for OAuth tokens with features including:
+ * - AES encryption with integrity verification using HMAC-SHA256
+ * - Atomic file operations to prevent data corruption
+ * - In-memory caching with TTL for performance optimization
+ * - Token validation and expiration checking
+ * - Safe error handling with automatic cleanup of corrupted data
+ *
+ * The storage system ensures that sensitive OAuth credentials are never
+ * stored in plain text while providing fast access through intelligent caching.
+ */
+
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as crypto from 'crypto';
@@ -5,25 +19,91 @@ import CryptoJS from 'crypto-js';
 import { getLogger } from './logger.js';
 import { TokenData, TokenDataSchema } from './types.js';
 
+/**
+ * Configuration interface for TokenStorage initialization.
+ *
+ * Defines the security and storage parameters required for encrypted token storage.
+ */
 export interface TokenStorageConfig {
+  /** Encryption key for AES encryption (minimum 32 characters) */
   encryptionKey: string;
+  /** File system path where encrypted tokens will be stored */
   filePath: string;
 }
 
+/**
+ * Secure encrypted storage for OAuth tokens.
+ *
+ * This class provides a secure storage mechanism for OAuth tokens using AES encryption
+ * with HMAC-SHA256 integrity verification. Features include:
+ *
+ * - **Encryption**: AES encryption ensures tokens are never stored in plain text
+ * - **Integrity**: HMAC-SHA256 verification prevents data tampering
+ * - **Atomic Operations**: Uses temporary files to prevent corruption during writes
+ * - **Caching**: In-memory cache with TTL reduces file system access
+ * - **Validation**: Automatic schema validation and expiration checking
+ * - **Recovery**: Automatic cleanup of corrupted or invalid token files
+ *
+ * The storage system is designed to be resilient against various failure modes
+ * including power failures, disk corruption, and invalid encryption keys.
+ *
+ * @example
+ * ```typescript
+ * const storage = new TokenStorage({
+ *   encryptionKey: 'your-32-character-or-longer-key',
+ *   filePath: './tokens/oauth.enc'
+ * });
+ *
+ * // Store tokens securely
+ * await storage.storeTokens({
+ *   accessToken: 'access_token_value',
+ *   refreshToken: 'refresh_token_value',
+ *   expiresAt: Date.now() + 3600000
+ * });
+ *
+ * // Retrieve tokens
+ * const tokens = await storage.getTokens();
+ * ```
+ */
 export class TokenStorage {
+  /** Logger instance for operation tracking and debugging */
   private logger = getLogger();
-  private config: TokenStorageConfig;
-  private cache: TokenData | null = null;
-  private cacheExpiry: number = 0;
-  private readonly CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
+  /** Storage configuration including encryption key and file path */
+  private config: TokenStorageConfig;
+
+  /** In-memory cache for token data to reduce file system access */
+  private cache: TokenData | null = null;
+
+  /** Timestamp when the current cache expires */
+  private cacheExpiry: number = 0;
+
+  /** Cache time-to-live in milliseconds (5 minutes) */
+  private readonly CACHE_TTL = 5 * 60 * 1000;
+
+  /**
+   * Creates a new TokenStorage instance.
+   *
+   * Initializes the storage system with the provided configuration and validates
+   * that all required security parameters are properly set.
+   *
+   * @param config - Storage configuration with encryption key and file path
+   * @throws {Error} If configuration validation fails
+   */
   constructor(config: TokenStorageConfig) {
     this.config = config;
     this.validateConfig();
   }
 
   /**
-   * Store token data securely with encryption
+   * Store token data securely with encryption.
+   *
+   * Encrypts the token data using AES encryption with HMAC-SHA256 integrity
+   * verification and stores it atomically to prevent corruption. The operation
+   * includes schema validation, directory creation, and cache updates.
+   *
+   * @param tokenData - Token information to store securely
+   * @throws {Error} If validation fails, encryption fails, or file operations fail
    */
   async storeTokens(tokenData: TokenData): Promise<void> {
     try {
@@ -67,7 +147,13 @@ export class TokenStorage {
   }
 
   /**
-   * Retrieve token data from secure storage
+   * Retrieve token data from secure storage.
+   *
+   * Attempts to load token data from cache first, then from encrypted file storage.
+   * Performs automatic decryption, integrity verification, and schema validation.
+   * If the stored data is corrupted or invalid, automatically cleans up the file.
+   *
+   * @returns Promise resolving to token data or null if no valid tokens exist
    */
   async getTokens(): Promise<TokenData | null> {
     try {
@@ -133,7 +219,13 @@ export class TokenStorage {
   }
 
   /**
-   * Check if stored tokens are valid and not expired
+   * Check if stored tokens are valid and not expired.
+   *
+   * Verifies that tokens exist, contain a valid access token, and have not
+   * expired based on their expiration timestamp. This method provides a
+   * quick way to check authentication status without exposing token values.
+   *
+   * @returns Promise resolving to true if valid tokens exist, false otherwise
    */
   async hasValidTokens(): Promise<boolean> {
     try {
@@ -163,7 +255,11 @@ export class TokenStorage {
   }
 
   /**
-   * Clear stored token data
+   * Clear stored token data.
+   *
+   * Removes tokens from both memory cache and persistent storage. This operation
+   * is used for logout functionality or when tokens become invalid. The file
+   * deletion is performed safely with proper error handling.
    */
   async clearTokens(): Promise<void> {
     try {
@@ -197,7 +293,14 @@ export class TokenStorage {
   }
 
   /**
-   * Update specific token fields without losing other data
+   * Update specific token fields without losing other data.
+   *
+   * Performs a partial update of stored token data, preserving existing values
+   * for fields not specified in the updates. Useful for updating only the
+   * access token while keeping the refresh token, or updating expiration times.
+   *
+   * @param updates - Partial token data with fields to update
+   * @throws {Error} If no access token is present after the update
    */
   async updateTokens(updates: Partial<TokenData>): Promise<void> {
     try {
@@ -219,7 +322,13 @@ export class TokenStorage {
   }
 
   /**
-   * Get token expiry information
+   * Get token expiry information.
+   *
+   * Provides detailed information about token expiration status, including
+   * whether the token is currently expired and how much time remains until
+   * expiration. Used for proactive token refresh decisions.
+   *
+   * @returns Promise resolving to expiration information object
    */
   async getTokenExpiry(): Promise<{ isExpired: boolean; expiresAt?: number; expiresIn?: number }> {
     try {
@@ -246,6 +355,15 @@ export class TokenStorage {
     }
   }
 
+  /**
+   * Validates the storage configuration for security requirements.
+   *
+   * Ensures that the encryption key meets minimum security standards and
+   * that all required configuration parameters are provided.
+   *
+   * @private
+   * @throws {Error} If configuration validation fails
+   */
   private validateConfig(): void {
     if (!this.config.encryptionKey) {
       throw new Error('Encryption key is required for token storage');
@@ -260,6 +378,18 @@ export class TokenStorage {
     }
   }
 
+  /**
+   * Encrypts token data using AES encryption with integrity verification.
+   *
+   * Uses AES encryption to secure the token data and adds an HMAC-SHA256
+   * signature for integrity verification. This ensures both confidentiality
+   * and authenticity of the stored data.
+   *
+   * @private
+   * @param data - Token data to encrypt
+   * @returns Encrypted data string with integrity signature
+   * @throws {Error} If encryption fails
+   */
   private encryptData(data: TokenData): string {
     try {
       const jsonString = JSON.stringify(data);
@@ -274,6 +404,18 @@ export class TokenStorage {
     }
   }
 
+  /**
+   * Decrypts token data and verifies integrity.
+   *
+   * Performs the reverse of encryptData by verifying the HMAC signature
+   * and then decrypting the data using AES. Includes integrity checks
+   * to detect tampering or corruption.
+   *
+   * @private
+   * @param encryptedData - Encrypted data string to decrypt
+   * @returns Decrypted and validated token data
+   * @throws {Error} If decryption fails or integrity check fails
+   */
   private decryptData(encryptedData: string): TokenData {
     try {
       const parsed = JSON.parse(encryptedData);
@@ -303,7 +445,15 @@ export class TokenStorage {
   }
 }
 
-// Factory function
+/**
+ * Factory function for creating TokenStorage instances.
+ *
+ * Provides a convenient way to create TokenStorage instances without
+ * using the 'new' keyword. Useful for dependency injection and testing.
+ *
+ * @param config - Storage configuration with encryption key and file path
+ * @returns New TokenStorage instance
+ */
 export function createTokenStorage(config: TokenStorageConfig): TokenStorage {
   return new TokenStorage(config);
 }

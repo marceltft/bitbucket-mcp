@@ -8,16 +8,44 @@ import { validateInput, sanitizeString, ValidationError } from '../types/index.j
 
 /**
  * Type alias for the MCP tool response format.
+ * 
  * Represents the standardized response structure for all MCP tool calls.
+ * This ensures consistent response formatting across all tools in the server.
+ * 
+ * @example
+ * ```typescript
+ * const response: ToolResponse = {
+ *   content: [{
+ *     type: 'text',
+ *     text: 'Operation completed successfully'
+ *   }]
+ * };
+ * ```
  */
 export type ToolResponse = CallToolResult;
 
 /**
  * Interface defining the signature for tool handler functions.
+ * 
  * Each tool handler accepts arbitrary arguments and returns a Promise resolving to a ToolResponse.
+ * This interface ensures all tool handlers follow the same pattern for consistent integration
+ * with the MCP protocol and Claude's tool execution system.
+ * 
+ * Tool handlers should:
+ * - Validate input arguments using Zod schemas
+ * - Execute the requested operation with proper error handling
+ * - Return standardized responses using the inherited response methods
  * 
  * @param args - The arguments passed to the tool handler (type depends on specific tool)
  * @returns Promise resolving to a standardized MCP tool response
+ * 
+ * @example
+ * ```typescript
+ * const handler: ToolHandler = async (args: { workspace: string; repo: string }) => {
+ *   // Validate args, execute operation, return response
+ *   return this.createSuccessResponse(result);
+ * };
+ * ```
  */
 export interface ToolHandler {
   (args: any): Promise<ToolResponse>;

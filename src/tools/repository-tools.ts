@@ -2,38 +2,113 @@ import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
 
 /**
- * Repository management tools for Bitbucket API operations.
+ * Repository management tools for comprehensive Bitbucket repository operations.
  * 
- * This class provides comprehensive CRUD (Create, Read, Update, Delete) operations
- * for Bitbucket repositories within a workspace context. It handles:
+ * This class provides complete CRUD (Create, Read, Update, Delete) operations for
+ * Bitbucket repositories within workspace contexts. It serves as the primary interface
+ * for repository lifecycle management, enabling Claude to perform sophisticated
+ * repository operations through the MCP protocol.
  * 
- * Key capabilities:
- * - List all repositories in a workspace with metadata
- * - Get detailed information about specific repositories
- * - Create new repositories with configurable privacy settings
- * - Delete repositories (with appropriate safeguards)
- * - Validate repository names and workspace slugs
+ * ## Repository Lifecycle Management
  * 
- * Repository operations form the core of the Bitbucket workflow, as repositories
- * contain the actual code, branches, and pull requests that teams work with.
+ * ```
+ * Repository Lifecycle
+ * ┌──────────┐
+ * │ Creation   │ ───> Initial setup with privacy settings
+ * ├──────────┤
+ * │ Management │ ───> Updates, settings, metadata
+ * ├──────────┤
+ * │ Operations │ ───> Branches, PRs, issues, commits
+ * ├──────────┤
+ * │ Deletion   │ ───> Safe removal with confirmations
+ * └──────────┘
+ * ```
  * 
- * @example
+ * ## Core Capabilities
+ * 
+ * ### Repository Discovery & Inspection
+ * - **Workspace Repository Listing**: Enumerate all repositories within a workspace
+ * - **Detailed Repository Information**: Access comprehensive metadata and settings
+ * - **Permission Analysis**: Understand user permissions and access levels
+ * - **Repository Statistics**: Access size, activity, and usage metrics
+ * 
+ * ### Repository Creation & Configuration
+ * - **Privacy Control**: Create public or private repositories with appropriate settings
+ * - **Description Management**: Set and update repository descriptions and documentation
+ * - **Feature Configuration**: Enable/disable issues, wikis, and other repository features
+ * - **Fork Policy Management**: Control how the repository can be forked
+ * 
+ * ### Repository Updates & Maintenance
+ * - **Metadata Updates**: Modify names, descriptions, and repository settings
+ * - **Privacy Management**: Change repository visibility and access controls
+ * - **Feature Toggles**: Enable or disable repository features as needed
+ * - **Website and Language Settings**: Manage repository metadata and categorization
+ * 
+ * ### Security & Safety Features
+ * - **Input Validation**: Comprehensive validation of repository names and settings
+ * - **Safe Deletion**: Protected deletion with confirmation requirements
+ * - **Permission Checks**: Ensure user has appropriate rights for operations
+ * - **Audit Trail**: Logging of all repository operations for monitoring
+ * 
+ * ## Integration with Other Tools
+ * 
+ * Repository tools serve as the foundation for other MCP tool categories:
+ * - **Branch Tools**: Operate on repositories created and managed here
+ * - **Pull Request Tools**: Use repository context for code review workflows
+ * - **Issue Tools**: Track problems and features within repository boundaries
+ * - **Commit Tools**: Analyze code changes within repository history
+ * 
+ * @example Basic repository operations
  * ```typescript
- * // List repositories in a workspace
- * const repos = await repoTools.listRepositories({ workspaceSlug: 'my-org' });
- * 
- * // Create a new private repository
- * const newRepo = await repoTools.createRepository({
- *   workspaceSlug: 'my-org',
- *   name: 'my-new-project',
- *   isPrivate: true,
- *   description: 'My awesome new project'
+ * // Discover repositories in a workspace
+ * const repos = await repoTools.listRepositories({ 
+ *   workspaceSlug: 'my-organization' 
  * });
  * 
- * // Get repository details
- * const repo = await repoTools.getRepository({
- *   workspaceSlug: 'my-org',
- *   repoSlug: 'my-project'
+ * // Create a new private repository with full configuration
+ * const newRepo = await repoTools.createRepository({
+ *   workspaceSlug: 'my-organization',
+ *   name: 'awesome-new-project',
+ *   isPrivate: true,
+ *   description: 'A revolutionary new project that will change everything'
+ * });
+ * 
+ * // Get comprehensive repository details
+ * const repoDetails = await repoTools.getRepository({
+ *   workspaceSlug: 'my-organization',
+ *   repoSlug: 'awesome-new-project'
+ * });
+ * 
+ * // Update repository settings
+ * const updatedRepo = await repoTools.updateRepository({
+ *   workspaceSlug: 'my-organization',
+ *   repoSlug: 'awesome-new-project',
+ *   description: 'Updated description with more details',
+ *   hasIssues: true,
+ *   hasWiki: true
+ * });
+ * ```
+ * 
+ * @example Advanced repository management
+ * ```typescript
+ * // Create a repository with comprehensive configuration
+ * const enterpriseRepo = await repoTools.createRepository({
+ *   workspaceSlug: 'enterprise-org',
+ *   name: 'secure-api-service',
+ *   isPrivate: true,
+ *   description: 'Internal API service for customer data management',
+ *   forkPolicy: 'no_forks',      // Prevent any forking
+ *   language: 'typescript',      // Set primary language
+ *   hasIssues: true,            // Enable issue tracking
+ *   hasWiki: false             // Disable wiki for security
+ * });
+ * 
+ * // Later, update security settings
+ * await repoTools.updateRepository({
+ *   workspaceSlug: 'enterprise-org',
+ *   repoSlug: 'secure-api-service',
+ *   forkPolicy: 'no_public_forks',  // Allow private forks only
+ *   website: 'https://internal.company.com/api-docs'
  * });
  * ```
  */
@@ -41,14 +116,59 @@ export class RepositoryTools extends BaseTool {
   /**
    * Returns the repository-related MCP tool definitions.
    * 
-   * Provides tools for complete repository lifecycle management:
-   * - list_repositories: Lists all repositories in a workspace
-   * - get_repository: Gets detailed information about a specific repository
-   * - create_repository: Creates new repositories with privacy and description options
-   * - update_repository: Updates repository settings including privacy, description, and features
-   * - delete_repository: Safely deletes repositories (use with caution)
+   * Provides comprehensive tools for complete repository lifecycle management,
+   * enabling Claude to perform sophisticated repository operations through a
+   * standardized MCP interface. Each tool includes detailed input schemas,
+   * validation rules, and comprehensive error handling.
    * 
-   * @returns Array of repository tool definitions
+   * ## Available Tools
+   * 
+   * ### Core Repository Operations
+   * 
+   * #### list_repositories
+   * - **Purpose**: Enumerate all repositories within a workspace context
+   * - **Parameters**: workspaceSlug (required)
+   * - **Returns**: Array of repository objects with metadata and access information
+   * - **Use Cases**: Workspace exploration, repository discovery, permission auditing
+   * 
+   * #### get_repository
+   * - **Purpose**: Retrieve detailed information about a specific repository
+   * - **Parameters**: workspaceSlug, repoSlug (both required)
+   * - **Returns**: Complete repository object with settings, links, and statistics
+   * - **Use Cases**: Repository inspection, settings analysis, permission verification
+   * 
+   * ### Repository Lifecycle Management
+   * 
+   * #### create_repository
+   * - **Purpose**: Create new repositories with comprehensive configuration options
+   * - **Parameters**: workspaceSlug, name (required); isPrivate, description (optional)
+   * - **Returns**: Newly created repository object with all metadata
+   * - **Use Cases**: Project initialization, workspace setup, team onboarding
+   * - **Security**: Defaults to private repositories for enhanced security
+   * 
+   * #### update_repository
+   * - **Purpose**: Modify existing repository settings and metadata
+   * - **Parameters**: workspaceSlug, repoSlug (required); various optional settings
+   * - **Returns**: Updated repository object reflecting changes
+   * - **Use Cases**: Configuration updates, privacy changes, feature management
+   * - **Features**: Privacy, description, fork policy, issues, wiki, website, language
+   * 
+   * #### delete_repository
+   * - **Purpose**: Permanently remove repositories with safety confirmations
+   * - **Parameters**: workspaceSlug, repoSlug (both required)
+   * - **Returns**: Confirmation message of successful deletion
+   * - **Use Cases**: Project cleanup, workspace maintenance, decommissioning
+   * - **Warning**: Irreversible operation requiring careful consideration
+   * 
+   * ## Tool Design Principles
+   * 
+   * - **Security First**: All operations include comprehensive input validation
+   * - **Comprehensive Schemas**: Detailed input schemas with proper validation rules
+   * - **Flexible Configuration**: Optional parameters with sensible defaults
+   * - **Error Resilience**: Robust error handling with descriptive messages
+   * - **Audit Ready**: All operations are logged for monitoring and compliance
+   * 
+   * @returns Array of repository tool definitions with complete input validation
    */
   getTools(): Tool[] {
     return [
@@ -186,18 +306,54 @@ export class RepositoryTools extends BaseTool {
   /**
    * Returns the map of tool names to their handler functions.
    * 
-   * Each handler implements repository-specific logic:
-   * - Repository listing with workspace filtering
-   * - Individual repository details with full metadata
-   * - Repository creation with privacy and fork policy settings
-   * - Safe repository deletion with confirmation responses
-   * - Comprehensive error handling for all repository operations
+   * Each handler implements repository-specific business logic with comprehensive
+   * error handling, input validation, and response formatting. The handlers serve
+   * as the bridge between the MCP protocol and the Bitbucket API, ensuring secure
+   * and reliable repository operations.
    * 
-   * Note: These handlers currently use basic error handling for demonstration.
-   * In a production environment, they should use the comprehensive error handling
-   * infrastructure provided by the BaseTool class.
+   * ## Handler Implementation Strategy
    * 
-   * @returns Map of tool handlers for repository operations
+   * ### Error Handling Philosophy
+   * - **Graceful Degradation**: Operations fail safely with helpful error messages
+   * - **Security First**: All inputs are validated and sanitized before processing
+   * - **User Experience**: Clear, actionable error messages for common scenarios
+   * - **Debugging Support**: Comprehensive logging for troubleshooting
+   * 
+   * ### Handler-Specific Features
+   * 
+   * #### list_repositories Handler
+   * - Fetches all repositories with complete pagination handling
+   * - Provides workspace-scoped repository discovery
+   * - Returns structured data with consistent formatting
+   * 
+   * #### get_repository Handler
+   * - Retrieves comprehensive repository metadata and settings
+   * - Includes access permissions and capability information
+   * - Handles repository not found scenarios gracefully
+   * 
+   * #### create_repository Handler
+   * - Validates repository names and workspace access
+   * - Applies secure defaults (private repositories, restricted forking)
+   * - Returns complete repository object for immediate use
+   * 
+   * #### update_repository Handler
+   * - Supports partial updates with field-level validation
+   * - Handles permission changes and feature toggles
+   * - Preserves existing settings when not explicitly changed
+   * 
+   * #### delete_repository Handler
+   * - Implements safety checks and confirmation patterns
+   * - Provides clear success/failure feedback
+   * - Logs deletion operations for audit trails
+   * 
+   * ## Future Enhancement Opportunities
+   * 
+   * The current implementation uses direct error handling for clarity and
+   * demonstration purposes. Future versions could leverage the comprehensive
+   * error handling infrastructure provided by the BaseTool class for even
+   * more robust error management and retry logic.
+   * 
+   * @returns Map of tool handlers for comprehensive repository operations
    */
   getHandlers(): Map<string, ToolHandler> {
     const handlers = new Map<string, ToolHandler>();

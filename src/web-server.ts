@@ -55,6 +55,21 @@ export class WebServer implements HealthProvider {
 
   /**
    * Initialize the web server and all registered services.
+   *
+   * This method performs the complete initialization sequence:
+   * 1. Sets up Express middleware (security headers, CORS, request parsing)
+   * 2. Initializes all registered service modules
+   * 3. Registers routes for all enabled services
+   * 4. Sets up core health and status endpoints
+   *
+   * @throws {Error} If any service fails to initialize or route registration fails
+   * @example
+   * ```typescript
+   * const server = new WebServer(config);
+   * server.registerService(oauthService);
+   * server.registerService(logViewerService);
+   * await server.initialize();
+   * ```
    */
   async initialize(): Promise<void> {
     this.logger.info('Initializing modular web server', {
@@ -110,6 +125,17 @@ export class WebServer implements HealthProvider {
 
   /**
    * Register a web service module.
+   *
+   * Service modules are pluggable components that provide specific functionality
+   * (OAuth callbacks, log viewing, etc.). Each module implements the WebServiceModule
+   * interface and can register its own routes and middleware.
+   *
+   * @param service - The service module to register
+   * @example
+   * ```typescript
+   * const oauthService = new OAuthWebService(oauthConfig);
+   * webServer.registerService(oauthService);
+   * ```
    */
   registerService(service: WebServiceModule): void {
     if (this.services.has(service.name)) {
@@ -129,6 +155,13 @@ export class WebServer implements HealthProvider {
 
   /**
    * Unregister a web service module.
+   *
+   * Removes a previously registered service module. Note that this only removes
+   * the service from the registry - already registered routes will remain active
+   * until the server is restarted.
+   *
+   * @param serviceName - Name of the service to unregister
+   * @returns True if the service was found and removed, false otherwise
    */
   unregisterService(serviceName: string): boolean {
     const removed = this.services.delete(serviceName);
@@ -143,6 +176,13 @@ export class WebServer implements HealthProvider {
 
   /**
    * Get a registered service by name.
+   *
+   * Retrieves a service module instance by its name. Useful for accessing
+   * service-specific methods or configuration after registration.
+   *
+   * @param serviceName - Name of the service to retrieve
+   * @returns The service instance if found, undefined otherwise
+   * @template T - The expected service type for type safety
    */
   getService<T extends WebServiceModule>(serviceName: string): T | undefined {
     return this.services.get(serviceName) as T;
@@ -150,6 +190,18 @@ export class WebServer implements HealthProvider {
 
   /**
    * Start the web server.
+   *
+   * Creates the HTTP server, sets up WebSocket coordination for services that
+   * need it, and begins listening on the configured port. The server must be
+   * initialized before calling this method.
+   *
+   * @throws {Error} If the server is not initialized or fails to start
+   * @example
+   * ```typescript
+   * await server.initialize();
+   * await server.start();
+   * console.log(`Server running at ${server.getBaseUrl()}`);
+   * ```
    */
   async start(): Promise<void> {
     if (!this.config.enabled) {
@@ -198,6 +250,16 @@ export class WebServer implements HealthProvider {
 
   /**
    * Stop the web server gracefully.
+   *
+   * Performs a graceful shutdown by:
+   * 1. Cleaning up all registered service modules
+   * 2. Closing the HTTP server
+   * 3. Waiting for all connections to close
+   *
+   * This method ensures that ongoing requests are completed and resources
+   * are properly released.
+   *
+   * @throws {Error} If cleanup or server shutdown fails
    */
   async stop(): Promise<void> {
     if (!this.server) {
@@ -247,6 +309,11 @@ export class WebServer implements HealthProvider {
 
   /**
    * Get the base URL for the web server.
+   *
+   * Returns the complete base URL including protocol and port.
+   * Currently only supports HTTP but could be extended for HTTPS.
+   *
+   * @returns The base URL (e.g., "http://localhost:8080")
    */
   getBaseUrl(): string {
     const protocol = 'http'; // Could be configured for HTTPS in the future
@@ -255,6 +322,16 @@ export class WebServer implements HealthProvider {
 
   /**
    * Get a URL for a specific path.
+   *
+   * Constructs a complete URL by combining the base URL, configured base path,
+   * and the provided path. Useful for generating URLs for redirects or links.
+   *
+   * @param path - The path to append (defaults to empty string)
+   * @returns Complete URL including base URL, base path, and the specified path
+   * @example
+   * ```typescript
+   * server.getUrl('/oauth/callback'); // "http://localhost:8080/api/oauth/callback"
+   * ```
    */
   getUrl(path: string = ''): string {
     const basePath = this.config.basePath || '';
@@ -263,6 +340,17 @@ export class WebServer implements HealthProvider {
 
   /**
    * Get OAuth callback URL (delegated to OAuth service).
+   *
+   * Retrieves the complete OAuth callback URL by delegating to the registered
+   * OAuth service. This URL is used in OAuth authorization flows to tell the
+   * provider where to redirect after user authorization.
+   *
+   * @returns The complete OAuth callback URL
+   * @example
+   * ```typescript
+   * const callbackUrl = server.getOAuthCallbackUrl();
+   * // "http://localhost:8080/callback"
+   * ```
    */
   getOAuthCallbackUrl(): string {
     const oauthService = this.getService('oauth');
@@ -281,6 +369,18 @@ export class WebServer implements HealthProvider {
 
   /**
    * Setup Express middleware.
+   *
+   * Configures the Express application with essential middleware:
+   * - Security headers (X-Content-Type-Options, X-Frame-Options, etc.)
+   * - CORS support (if enabled)
+   * - Request parsing (JSON and URL-encoded)
+   * - Request logging for debugging
+   *
+   * Security headers help protect against common web vulnerabilities:
+   * - X-Content-Type-Options: Prevents MIME type sniffing
+   * - X-Frame-Options: Prevents clickjacking attacks
+   * - X-XSS-Protection: Enables browser XSS filtering
+   * - Referrer-Policy: Controls referrer information sent with requests
    */
   private setupMiddleware(): void {
     // Security headers
@@ -326,6 +426,12 @@ export class WebServer implements HealthProvider {
 
   /**
    * Register routes for all services.
+   *
+   * Iterates through all enabled service modules and calls their registerRoutes
+   * method. Each service is responsible for registering its own routes and
+   * middleware with the Express application.
+   *
+   * @throws {Error} If any service fails to register its routes
    */
   private registerAllRoutes(): void {
     const basePath = this.config.basePath || '';
@@ -351,6 +457,14 @@ export class WebServer implements HealthProvider {
 
   /**
    * Setup core web server routes.
+   *
+   * Registers essential server endpoints:
+   * - GET {basePath}/health - Health check endpoint returning service health status
+   * - GET {basePath}/status - Detailed status endpoint with service information
+   * - Catch-all handler for undefined routes with helpful error message
+   *
+   * The health endpoint is used for monitoring and load balancer health checks.
+   * The status endpoint provides detailed information about all registered services.
    */
   private setupCoreRoutes(): void {
     const basePath = this.config.basePath || '';
@@ -411,6 +525,13 @@ export class WebServer implements HealthProvider {
 
   /**
    * Setup WebSocket coordination for services that need it.
+   *
+   * Identifies service modules that implement WebSocket functionality
+   * (those with a setupWebSocket method) and initializes their WebSocket
+   * support using the HTTP server instance.
+   *
+   * This allows services like the log viewer to provide real-time updates
+   * to connected web clients.
    */
   private setupWebSocketCoordination(): void {
     if (!this.server) {
@@ -438,6 +559,11 @@ export class WebServer implements HealthProvider {
 
   /**
    * Get server information.
+   *
+   * Returns comprehensive information about the web server and all
+   * registered services. Used by the status endpoint and for debugging.
+   *
+   * @returns Object containing server state and service information
    */
   getInfo(): Record<string, any> {
     const serviceInfo: Record<string, any> = {};
@@ -462,6 +588,18 @@ export class WebServer implements HealthProvider {
 
   /**
    * Get health status of the web server.
+   *
+   * Performs a comprehensive health check by:
+   * 1. Checking if the server is enabled, initialized, and running
+   * 2. Querying health status from all registered services
+   * 3. Aggregating results to determine overall server health
+   *
+   * Health status can be:
+   * - 'healthy': Server and all services are functioning normally
+   * - 'degraded': Server is running but some services have issues
+   * - 'unhealthy': Server is not functioning properly
+   *
+   * @returns Promise resolving to health information
    */
   async getHealth(): Promise<HealthInfo> {
     let status: 'healthy' | 'unhealthy' | 'degraded';
@@ -528,6 +666,22 @@ export class WebServer implements HealthProvider {
 
 /**
  * Factory function to create a web server instance.
+ *
+ * Convenience function for creating a new WebServer instance with the
+ * provided configuration. Useful for dependency injection and testing.
+ *
+ * @param config - Web server configuration
+ * @returns New WebServer instance
+ * @example
+ * ```typescript
+ * const config = {
+ *   port: 8080,
+ *   enabled: true,
+ *   enableCors: true,
+ *   security: { enabled: true }
+ * };
+ * const server = createWebServer(config);
+ * ```
  */
 export function createWebServer(config: WebServerConfig): WebServer {
   return new WebServer(config);

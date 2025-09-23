@@ -5,10 +5,24 @@ import { BitbucketOAuthService } from '../oauth-service.js';
 import { BitbucketClient } from '../clients/index.js';
 import { sanitizeString } from '../types/index.js';
 
-// Input validation schemas using Zod for type-safe OAuth parameter validation
+// =============================================================================
+// INPUT VALIDATION SCHEMAS
+// =============================================================================
+
 /**
  * Zod schema for validating get_auth_url tool inputs.
- * Defines the structure and defaults for OAuth authorization URL generation.
+ * 
+ * Defines the structure and validation rules for OAuth authorization URL generation.
+ * Provides sensible defaults for common OAuth scenarios while allowing customization
+ * for specific integration requirements.
+ * 
+ * @example
+ * ```typescript
+ * const validatedInput = GetAuthUrlInputSchema.parse({
+ *   scopes: ['repository', 'pullrequest:write'],
+ *   redirect_uri: 'http://localhost:8080/callback'
+ * });
+ * ```
  */
 const GetAuthUrlInputSchema = z.object({
   /**
@@ -25,7 +39,18 @@ const GetAuthUrlInputSchema = z.object({
 
 /**
  * Zod schema for validating exchange_code_for_token tool inputs.
- * Ensures the authorization code is present and the redirect URI matches.
+ * 
+ * Ensures the authorization code is present and validates that the redirect URI
+ * matches exactly with the one used during the authorization step. This validation
+ * is critical for OAuth security and prevents authorization code interception attacks.
+ * 
+ * @example
+ * ```typescript
+ * const validatedInput = ExchangeCodeInputSchema.parse({
+ *   code: 'temporary_authorization_code_from_bitbucket',
+ *   redirect_uri: 'http://localhost:8080/callback'
+ * });
+ * ```
  */
 const ExchangeCodeInputSchema = z.object({
   /**
@@ -41,28 +66,70 @@ const ExchangeCodeInputSchema = z.object({
 });
 
 /**
- * OAuth authentication tools for Bitbucket API access.
+ * OAuth authentication tools for secure Bitbucket API access.
  * 
- * This class provides tools for the OAuth 2.0 authentication flow with Bitbucket.
- * It handles the complete flow from authorization URL generation to token exchange.
+ * This class implements the complete OAuth 2.0 authorization code flow for Bitbucket,
+ * providing secure authentication without requiring users to share their credentials.
+ * It integrates seamlessly with the MCP protocol to enable Claude to authenticate
+ * and access Bitbucket resources on behalf of users.
+ * 
+ * ## OAuth 2.0 Flow Implementation
  * 
  * The OAuth flow consists of two main steps:
- * 1. Generate an authorization URL for the user to visit
- * 2. Exchange the resulting authorization code for access and refresh tokens
+ * 1. **Authorization URL Generation**: Creates a secure URL for user authorization
+ * 2. **Token Exchange**: Exchanges the authorization code for access/refresh tokens
  * 
- * Once authenticated, the tokens are automatically stored and used for subsequent
- * API requests throughout the session.
+ * ## Security Features
  * 
- * @example
+ * - **Secure Token Storage**: Tokens are encrypted and stored securely
+ * - **Automatic Token Refresh**: Handles token expiration transparently
+ * - **Scope Validation**: Ensures only requested permissions are granted
+ * - **CSRF Protection**: Uses state parameters to prevent cross-site attacks
+ * 
+ * ## Integration with MCP Protocol
+ * 
+ * These tools are designed to work seamlessly with Claude's tool execution system:
+ * - Input validation using Zod schemas ensures type safety
+ * - Standardized error handling provides clear feedback to users
+ * - Response formatting follows MCP conventions for consistent behavior
+ * 
+ * ## Typical Usage Pattern
+ * 
+ * 1. User requests Bitbucket access through Claude
+ * 2. Tool generates authorization URL with appropriate scopes
+ * 3. User visits URL and grants permissions to the application
+ * 4. Bitbucket redirects to callback URL with authorization code
+ * 5. Tool exchanges code for access tokens and stores them securely
+ * 6. Subsequent API calls use stored tokens automatically
+ * 
+ * @example Basic OAuth flow
  * ```typescript
- * // 1. Get authorization URL
- * const authUrl = await oauthTools.getAuthUrl({ 
- *   scopes: ['repository', 'pullrequest:write'] 
+ * // 1. Generate authorization URL with required scopes
+ * const authResponse = await oauthTools.getAuthUrl({ 
+ *   scopes: ['repository', 'pullrequest:write'],
+ *   redirect_uri: 'http://localhost:8080/callback'
  * });
  * 
- * // 2. User visits URL and authorizes, then we exchange the code
- * const tokens = await oauthTools.exchangeCodeForToken({ 
- *   code: 'authorization_code_from_callback' 
+ * // 2. User visits authResponse.authorization_url and authorizes
+ * // 3. Exchange the received authorization code for tokens
+ * const tokenResponse = await oauthTools.exchangeCodeForToken({ 
+ *   code: 'authorization_code_from_callback',
+ *   redirect_uri: 'http://localhost:8080/callback'
+ * });
+ * 
+ * // 4. Tokens are now stored and ready for API operations
+ * ```
+ * 
+ * @example Advanced scope configuration
+ * ```typescript
+ * // Request specific scopes based on intended operations
+ * const authUrl = await oauthTools.getAuthUrl({
+ *   scopes: [
+ *     'repository',           // Read/write repository access
+ *     'pullrequest:write',    // Create and manage pull requests
+ *     'issue:write',          // Manage issues
+ *     'account'               // Read account information
+ *   ]
  * });
  * ```
  */

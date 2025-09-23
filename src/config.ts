@@ -1,8 +1,36 @@
+/**
+ * @fileoverview Configuration management system for the Bitbucket MCP Server.
+ *
+ * This module provides a comprehensive configuration management solution that:
+ * - Validates environment variables using Zod schemas
+ * - Manages server, OAuth, logging, and rate limiting configurations
+ * - Provides type-safe access to configuration values
+ * - Supports runtime configuration updates for OAuth tokens
+ * - Implements singleton pattern for global configuration access
+ *
+ * The configuration system automatically loads and validates environment variables
+ * on startup, providing clear error messages for missing or invalid values.
+ */
+
 import { z } from 'zod';
 import { ServerConfigSchema, type ServerConfig, EnhancedBitbucketOAuthConfigSchema, type EnhancedBitbucketOAuthConfig } from './types.js';
 import { getVersion } from './version.js';
 
-// Environment variable schema
+/**
+ * Zod schema for validating environment variables.
+ *
+ * Defines validation rules and transformations for all environment variables
+ * used by the Bitbucket MCP server. Includes type coercion for numeric values,
+ * boolean parsing, and validation constraints for security and functionality.
+ *
+ * Categories of configuration:
+ * - OAuth: Bitbucket API authentication credentials
+ * - Server: Port, logging level, and environment settings
+ * - Logging: Multi-transport logging with web viewer support
+ * - Rate Limiting: API throttling to respect Bitbucket limits
+ * - Token Storage: Encrypted storage for OAuth tokens
+ * - Pull Requests: Default behavior for PR operations
+ */
 const EnvironmentSchema = z.object({
   // OAuth Configuration
   BITBUCKET_CLIENT_ID: z.string().min(1, 'BITBUCKET_CLIENT_ID is required'),
@@ -52,6 +80,7 @@ const EnvironmentSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 });
 
+/** Type definition for validated environment variables */
 type Environment = z.infer<typeof EnvironmentSchema>;
 
 /**
@@ -73,16 +102,39 @@ type Environment = z.infer<typeof EnvironmentSchema>;
  * ```
  */
 export class ConfigManager {
+  /** Singleton instance of the configuration manager */
   private static instance: ConfigManager;
+
+  /** Parsed and validated server configuration */
   private config!: ServerConfig;
+
+  /** Parsed and validated OAuth configuration */
   private oauthConfig!: EnhancedBitbucketOAuthConfig;
+
+  /** Raw validated environment variables */
   private environment!: Environment;
 
+  /**
+   * Private constructor to enforce singleton pattern.
+   *
+   * Initializes the configuration manager by loading environment variables
+   * and building typed configuration objects. This ensures all configuration
+   * is validated before any part of the system can access it.
+   */
   private constructor() {
     this.loadEnvironment();
     this.buildConfigs();
   }
 
+  /**
+   * Gets the singleton instance of the configuration manager.
+   *
+   * Creates a new instance on first call and returns the same instance
+   * on subsequent calls, ensuring consistent configuration access across
+   * the entire application.
+   *
+   * @returns The singleton ConfigManager instance
+   */
   public static getInstance(): ConfigManager {
     if (!ConfigManager.instance) {
       ConfigManager.instance = new ConfigManager();
@@ -90,6 +142,16 @@ export class ConfigManager {
     return ConfigManager.instance;
   }
 
+  /**
+   * Loads and validates environment variables.
+   *
+   * Reads all required and optional environment variables from process.env
+   * and validates them against the EnvironmentSchema. Performs type coercion
+   * and validation, throwing detailed errors for any invalid values.
+   *
+   * @private
+   * @throws {Error} If any environment variable fails validation
+   */
   private loadEnvironment(): void {
     try {
       // Load environment variables
@@ -128,6 +190,16 @@ export class ConfigManager {
     }
   }
 
+  /**
+   * Builds typed configuration objects from validated environment variables.
+   *
+   * Takes the validated environment variables and constructs the ServerConfig
+   * and EnhancedBitbucketOAuthConfig objects with proper defaults and type
+   * safety. This separation allows for complex configuration logic while
+   * maintaining type safety throughout the application.
+   *
+   * @private
+   */
   private buildConfigs(): void {
     // Build server configuration
     const serverConfigInput = {
@@ -171,31 +243,71 @@ export class ConfigManager {
     this.oauthConfig = EnhancedBitbucketOAuthConfigSchema.parse(oauthConfigInput);
   }
 
+  /**
+   * Gets the validated server configuration.
+   *
+   * @returns Complete server configuration including logging, rate limiting, and token storage settings
+   */
   public getServerConfig(): ServerConfig {
     return this.config;
   }
 
+  /**
+   * Gets the validated OAuth configuration.
+   *
+   * @returns OAuth configuration with client credentials and optional tokens
+   */
   public getOAuthConfig(): EnhancedBitbucketOAuthConfig {
     return this.oauthConfig;
   }
 
+  /**
+   * Gets the raw validated environment variables.
+   *
+   * @returns Environment variables object with all parsed and validated values
+   */
   public getEnvironment(): Environment {
     return this.environment;
   }
 
+  /**
+   * Checks if the application is running in production mode.
+   *
+   * @returns True if NODE_ENV is 'production'
+   */
   public isProduction(): boolean {
     return this.environment.NODE_ENV === 'production';
   }
 
+  /**
+   * Checks if the application is running in development mode.
+   *
+   * @returns True if NODE_ENV is 'development'
+   */
   public isDevelopment(): boolean {
     return this.environment.NODE_ENV === 'development';
   }
 
+  /**
+   * Checks if the application is running in test mode.
+   *
+   * @returns True if NODE_ENV is 'test'
+   */
   public isTest(): boolean {
     return this.environment.NODE_ENV === 'test';
   }
 
-  // Update OAuth tokens at runtime
+  /**
+   * Updates OAuth tokens at runtime.
+   *
+   * Allows dynamic updates to the OAuth configuration when new tokens are
+   * obtained through the authentication flow or token refresh process.
+   * This enables the server to maintain authentication without restarts.
+   *
+   * @param accessToken - The new access token for API requests
+   * @param refreshToken - Optional new refresh token for token renewal
+   * @param expiresAt - Optional expiration timestamp for the access token
+   */
   public updateOAuthTokens(accessToken: string, refreshToken?: string, expiresAt?: number): void {
     this.oauthConfig = {
       ...this.oauthConfig,
@@ -205,7 +317,15 @@ export class ConfigManager {
     };
   }
 
-  // Validate configuration on startup
+  /**
+   * Validates the complete configuration on startup.
+   *
+   * Performs comprehensive validation of all configuration sections to ensure
+   * the server can start safely. Checks required OAuth credentials, token storage
+   * setup, rate limiting parameters, and network settings.
+   *
+   * @returns Validation result with success flag and detailed error messages
+   */
   public validateConfig(): { isValid: boolean; errors: string[] } {
     const errors: string[] = [];
 
@@ -245,7 +365,15 @@ export class ConfigManager {
     };
   }
 
-  // Get configuration summary for logging (with sensitive data redacted)
+  /**
+   * Gets a configuration summary for logging with sensitive data redacted.
+   *
+   * Creates a sanitized view of the configuration suitable for logging and
+   * debugging. Sensitive values like tokens and secrets are replaced with
+   * status indicators to prevent credential exposure in logs.
+   *
+   * @returns Configuration summary object safe for logging
+   */
   public getConfigSummary(): Record<string, any> {
     return {
       server: {
@@ -271,15 +399,29 @@ export class ConfigManager {
   }
 }
 
-// Convenience functions
+/**
+ * Convenience function to get the configuration manager instance.
+ *
+ * @returns The singleton ConfigManager instance
+ */
 export function getConfig(): ConfigManager {
   return ConfigManager.getInstance();
 }
 
+/**
+ * Convenience function to get the server configuration.
+ *
+ * @returns Complete server configuration object
+ */
 export function getServerConfig(): ServerConfig {
   return ConfigManager.getInstance().getServerConfig();
 }
 
+/**
+ * Convenience function to get the OAuth configuration.
+ *
+ * @returns OAuth configuration with client credentials and tokens
+ */
 export function getOAuthConfig(): EnhancedBitbucketOAuthConfig {
   return ConfigManager.getInstance().getOAuthConfig();
 }
