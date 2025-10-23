@@ -1,8 +1,11 @@
 {
   "name": "bitbucket-mcp",
-  "version": "1.0.0",
-  "description": "Comprehensive Model Context Protocol (MCP) server for Bitbucket API integration with OAuth 2.0 authentication, supporting repositories, pull requests, branches, commits, and workspace management",
+  "version": "2.0.0",
+  "description": "Bitbucket integration for Claude via Model Context Protocol",
   "main": "dist/index.js",
+  "bin": {
+    "bitbucket-mcp": "dist/index.js"
+  },
   "type": "module",
   "scripts": {
     "build": "tsc",
@@ -17,7 +20,8 @@
     "bitbucket",
     "bitbucket-api",
     "api",
-    "oauth2",
+    "api-token",
+    "authentication",
     "pull-requests",
     "repositories",
     "branches",

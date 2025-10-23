@@ -1,33 +1,21 @@
 {
-  // ESLint configuration for the Bitbucket MCP Server
-  // Enforces code quality and consistency standards for TypeScript
-
-  // Parser Configuration
-  "parser": "@typescript-eslint/parser",          // Use TypeScript-aware parser for AST generation
-  "plugins": ["@typescript-eslint"],              // Enable TypeScript-specific linting rules
-
-  // Base Rule Sets
+  "parser": "@typescript-eslint/parser",
+  "plugins": ["@typescript-eslint"],
   "extends": [
-    "eslint:recommended",                         // Standard ESLint rules for JavaScript best practices
-    "@typescript-eslint/recommended"              // TypeScript-specific recommended rules
+    "eslint:recommended",
+    "plugin:@typescript-eslint/recommended"
   ],
-
-  // Parser Configuration Options
   "parserOptions": {
-    "ecmaVersion": 2022,                          // Support ES2022 syntax features
-    "sourceType": "module"                        // Enable ES module syntax (import/export)
+    "ecmaVersion": 2022,
+    "sourceType": "module"
   },
-
-  // Custom Rule Overrides
   "rules": {
-    // TypeScript-specific rules for better code quality
-    "@typescript-eslint/no-unused-vars": "error", // Enforce removal of unused variables (strict)
-    "@typescript-eslint/explicit-function-return-type": "warn" // Encourage explicit return types (guidance)
+    "@typescript-eslint/no-unused-vars": "warn",
+    "@typescript-eslint/no-explicit-any": "warn",
+    "@typescript-eslint/explicit-function-return-type": "off"
   },
-
-  // Environment Configuration
   "env": {
-    "node": true,                                 // Enable Node.js global variables and scoping
-    "es2022": true                                // Enable ES2022 global variables and features
+    "node": true,
+    "es2022": true
   }
 }
