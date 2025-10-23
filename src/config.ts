@@ -13,7 +13,7 @@
  */
 
 import { z } from 'zod';
-import { ServerConfigSchema, type ServerConfig, EnhancedBitbucketOAuthConfigSchema, type EnhancedBitbucketOAuthConfig } from './types.js';
+import { ServerConfigSchema, type ServerConfig, AuthConfigSchema, type AuthConfig, AuthMethod } from './types.js';
 import { getVersion } from './version.js';
 
 /**
@@ -102,8 +102,8 @@ export class ConfigManager {
   /** Parsed and validated server configuration */
   private config!: ServerConfig;
 
-  /** Parsed and validated OAuth configuration */
-  private oauthConfig!: EnhancedBitbucketOAuthConfig;
+  /** Parsed and validated authentication configuration (supports dual auth methods) */
+  private authConfig!: AuthConfig;
 
   /** Raw validated environment variables */
   private environment!: Environment;
@@ -234,23 +234,34 @@ export class ConfigManager {
     this.config = ServerConfigSchema.parse(serverConfigInput);
 
     // Build authentication configuration from environment variables
-    // Supports dual authentication methods: API Token or Repository Token
-    const oauthConfigInput = {
-      // Authentication method will be determined from environment variables
-      // Method 1: API Token (username + token) - uses HTTP Basic Auth
-      apiToken: this.environment.BITBUCKET_API_TOKEN,
-      username: this.environment.BITBUCKET_USERNAME,
+    // Automatically detects which method is being used based on what's configured
+    let authConfigInput: any;
 
-      // Method 2: Repository Token - uses Bearer token
-      repositoryToken: this.environment.BITBUCKET_REPOSITORY_ACCESS_TOKEN,
+    if (this.environment.BITBUCKET_USERNAME && this.environment.BITBUCKET_API_TOKEN) {
+      // Method 1: API Token authentication (username + token)
+      authConfigInput = {
+        method: AuthMethod.API_TOKEN,
+        username: this.environment.BITBUCKET_USERNAME,
+        apiToken: this.environment.BITBUCKET_API_TOKEN,
+        workspace: this.environment.BITBUCKET_WORKSPACE,
+      };
+    } else if (this.environment.BITBUCKET_REPOSITORY_ACCESS_TOKEN) {
+      // Method 2: Repository Token authentication (token only)
+      authConfigInput = {
+        method: AuthMethod.REPOSITORY_TOKEN,
+        repositoryToken: this.environment.BITBUCKET_REPOSITORY_ACCESS_TOKEN,
+        workspace: this.environment.BITBUCKET_WORKSPACE,
+      };
+    } else {
+      // No authentication configured - will be caught by validateConfig()
+      authConfigInput = {
+        method: AuthMethod.API_TOKEN,
+        username: '',
+        apiToken: '',
+      };
+    }
 
-      // Optional workspace
-      workspace: this.environment.BITBUCKET_WORKSPACE,
-    };
-
-    // Note: EnhancedBitbucketOAuthConfigSchema still used here for backward compatibility
-    // This will be replaced with new AuthConfig type in Task 2.2-2.3
-    this.oauthConfig = EnhancedBitbucketOAuthConfigSchema.parse(oauthConfigInput);
+    this.authConfig = AuthConfigSchema.parse(authConfigInput);
   }
 
   /**
@@ -263,12 +274,26 @@ export class ConfigManager {
   }
 
   /**
-   * Gets the validated OAuth configuration.
+   * Gets the validated authentication configuration.
    *
-   * @returns OAuth configuration with client credentials and optional tokens
+   * Returns the authentication configuration with the detected method and credentials.
+   * Supports both API Token and Repository Token authentication methods.
+   *
+   * @returns Authentication configuration with method and credentials
    */
-  public getOAuthConfig(): EnhancedBitbucketOAuthConfig {
-    return this.oauthConfig;
+  public getAuthConfig(): AuthConfig {
+    return this.authConfig;
+  }
+
+  /**
+   * Gets the validated OAuth configuration (deprecated).
+   *
+   * @deprecated Use getAuthConfig() instead. This method is kept for backward compatibility
+   * and will be removed in a future version.
+   * @returns Auth configuration (mapped to old OAuth interface for compatibility)
+   */
+  public getOAuthConfig(): AuthConfig {
+    return this.authConfig;
   }
 
   /**
@@ -308,23 +333,18 @@ export class ConfigManager {
   }
 
   /**
-   * Updates OAuth tokens at runtime.
+   * Updates authentication configuration at runtime (not used in v2.0).
    *
-   * Allows dynamic updates to the OAuth configuration when new tokens are
-   * obtained through the authentication flow or token refresh process.
-   * This enables the server to maintain authentication without restarts.
+   * @deprecated This method is no longer used in v2.0 as tokens don't expire and
+   * don't need dynamic refresh. Kept for backward compatibility only.
    *
-   * @param accessToken - The new access token for API requests
-   * @param refreshToken - Optional new refresh token for token renewal
-   * @param expiresAt - Optional expiration timestamp for the access token
+   * In v2.0, authentication is static and configured via environment variables.
+   * To change authentication, restart the application with new environment variables.
    */
-  public updateOAuthTokens(accessToken: string, refreshToken?: string, expiresAt?: number): void {
-    this.oauthConfig = {
-      ...this.oauthConfig,
-      accessToken,
-      refreshToken,
-      expiresAt,
-    };
+  public updateOAuthTokens(): void {
+    // This method is deprecated and no longer used in v2.0
+    // v2.0 uses static token-based authentication without refresh
+    console.warn('updateOAuthTokens() is deprecated and no longer used in v2.0');
   }
 
   /**
@@ -441,10 +461,20 @@ export function getServerConfig(): ServerConfig {
 }
 
 /**
- * Convenience function to get the OAuth configuration.
+ * Convenience function to get the authentication configuration.
  *
- * @returns OAuth configuration with client credentials and tokens
+ * @returns Authentication configuration with method and credentials
  */
-export function getOAuthConfig(): EnhancedBitbucketOAuthConfig {
+export function getAuthConfig(): AuthConfig {
+  return ConfigManager.getInstance().getAuthConfig();
+}
+
+/**
+ * Convenience function to get the OAuth configuration (deprecated).
+ *
+ * @deprecated Use getAuthConfig() instead. Kept for backward compatibility.
+ * @returns Authentication configuration (supports both API Token and Repository Token methods)
+ */
+export function getOAuthConfig(): AuthConfig {
   return ConfigManager.getInstance().getOAuthConfig();
 }

@@ -203,6 +203,62 @@ export const EnhancedBitbucketOAuthConfigSchema = BitbucketOAuthConfigSchema.ext
 export type EnhancedBitbucketOAuthConfig = z.infer<typeof EnhancedBitbucketOAuthConfigSchema>;
 
 // =============================================================================
+// AUTHENTICATION CONFIGURATION (v2.0) - ACCESS TOKEN BASED
+// =============================================================================
+
+/**
+ * Authentication method enumeration for v2.0 token-based authentication.
+ * Supports two methods: API Tokens (with username) or Repository Tokens (standalone).
+ */
+export enum AuthMethod {
+  /** API Token authentication using HTTP Basic Auth (username + token) */
+  API_TOKEN = 'api_token',
+  /** Repository Token authentication using Bearer token */
+  REPOSITORY_TOKEN = 'repository_token',
+}
+
+/**
+ * API Token authentication configuration (v2.0).
+ * Uses HTTP Basic Auth with username and API token (format: ATBBT...).
+ * API Tokens are user-account level tokens valid across all repositories.
+ */
+export const ApiTokenAuthSchema = z.object({
+  method: z.literal(AuthMethod.API_TOKEN),
+  username: z.string().min(1, 'Username is required for API token authentication'),
+  apiToken: z.string()
+    .regex(/^ATBBT[A-Za-z0-9_-]+$/, 'API token must start with ATBBT'),
+  workspace: z.string().optional(),
+});
+
+export type ApiTokenAuth = z.infer<typeof ApiTokenAuthSchema>;
+
+/**
+ * Repository Token authentication configuration (v2.0).
+ * Uses Bearer token authentication with a repository-scoped token.
+ * Repository tokens are limited to a single repository.
+ */
+export const RepositoryTokenAuthSchema = z.object({
+  method: z.literal(AuthMethod.REPOSITORY_TOKEN),
+  repositoryToken: z.string().min(1, 'Repository token is required'),
+  workspace: z.string().optional(),
+});
+
+export type RepositoryTokenAuth = z.infer<typeof RepositoryTokenAuthSchema>;
+
+/**
+ * Combined authentication configuration schema (v2.0).
+ * Supports dual authentication methods using discriminated union:
+ * - API Token: For user-account level access with username + token
+ * - Repository Token: For single-repository access with token only
+ */
+export const AuthConfigSchema = z.discriminatedUnion('method', [
+  ApiTokenAuthSchema,
+  RepositoryTokenAuthSchema,
+]);
+
+export type AuthConfig = z.infer<typeof AuthConfigSchema>;
+
+// =============================================================================
 // GENERIC API RESPONSE INTERFACE
 // =============================================================================
 
