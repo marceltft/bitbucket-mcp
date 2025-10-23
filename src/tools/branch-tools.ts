@@ -1,5 +1,6 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
+import { ToolCategory } from '../auth-capabilities.js';
 
 /**
  * Branch management tools for Bitbucket repositories.
@@ -379,5 +380,14 @@ export class BranchTools extends BaseTool {
     });
 
     return handlers;
+  }
+
+  /**
+   * Returns the tool category for this tool module.
+   *
+   * @returns ToolCategory.BRANCH indicating this module provides branch tools
+   */
+  getToolCategory(): ToolCategory {
+    return ToolCategory.BRANCH;
   }
 }

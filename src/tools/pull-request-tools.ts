@@ -1,6 +1,7 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
 import { getConfig } from '../config.js';
+import { ToolCategory } from '../auth-capabilities.js';
 
 /**
  * Pull request and comment management tools for Bitbucket repositories.
@@ -561,5 +562,14 @@ export class PullRequestTools extends BaseTool {
     });
 
     return handlers;
+  }
+
+  /**
+   * Returns the tool category for this tool module.
+   *
+   * @returns ToolCategory.PULL_REQUEST indicating this module provides pull request tools
+   */
+  getToolCategory(): ToolCategory {
+    return ToolCategory.PULL_REQUEST;
   }
 }

@@ -100,9 +100,6 @@ class Logger {
         service: config.service,
         version: config.version || '1.0.0',
       },
-      formatters: {
-        level: (label) => ({ level: label }),
-      },
       timestamp: pino.stdTimeFunctions.isoTime,
       redact: {
         paths: [

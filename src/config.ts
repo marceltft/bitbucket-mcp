@@ -33,8 +33,7 @@ const EnvironmentSchema = z.object({
   // Authentication Configuration - Method 1: API Tokens (username + token)
   BITBUCKET_USERNAME: z.string().min(1, 'Username required when using API tokens').optional(),
   BITBUCKET_API_TOKEN: z.string()
-    .min(1, 'API token required when using username')
-    .regex(/^ATBBT[A-Za-z0-9_-]+$/, 'Invalid API token format (should start with ATBBT)')
+    .min(20, 'API token must be at least 20 characters')
     .optional(),
 
   // Authentication Configuration - Method 2: Repository Access Tokens
@@ -375,9 +374,9 @@ export class ConfigManager {
       errors.push('BITBUCKET_USERNAME is required when BITBUCKET_API_TOKEN is provided');
     }
 
-    // Validate API token format if provided
-    if (this.environment.BITBUCKET_API_TOKEN && !this.environment.BITBUCKET_API_TOKEN.startsWith('ATBBT')) {
-      errors.push('BITBUCKET_API_TOKEN must start with ATBBT (invalid token format)');
+    // Validate API token length if provided
+    if (this.environment.BITBUCKET_API_TOKEN && this.environment.BITBUCKET_API_TOKEN.length < 20) {
+      errors.push('BITBUCKET_API_TOKEN must be at least 20 characters');
     }
 
     // Validate rate limiting configuration

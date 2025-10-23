@@ -5,6 +5,7 @@ import { getLogger } from '../logger.js';
 import { getErrorHandler } from '../error-handler.js';
 import { getRateLimiter } from '../rate-limiter.js';
 import { validateInput, sanitizeString, ValidationError } from '../types/index.js';
+import { ToolCategory, Capability } from '../auth-capabilities.js';
 
 /**
  * Type alias for the MCP tool response format.
@@ -129,11 +130,28 @@ export abstract class BaseTool {
   /**
    * Returns a map of tool names to their handler functions.
    * Each handler function implements the logic for a specific tool.
-   * 
+   *
    * @abstract
    * @returns Map from tool name to handler function
    */
   abstract getHandlers(): Map<string, ToolHandler>;
+
+  /**
+   * Returns the tool category this tool module belongs to.
+   *
+   * Used for capability-based filtering to determine if these tools should
+   * be available based on the current authentication method.
+   *
+   * @abstract
+   * @returns ToolCategory indicating which category of tools this module provides
+   * @example
+   * ```typescript
+   * getToolCategory(): ToolCategory {
+   *   return ToolCategory.WORKSPACE;  // This is a workspace tools module
+   * }
+   * ```
+   */
+  abstract getToolCategory(): ToolCategory;
 
   /**
    * Creates a successful tool response with formatted data.

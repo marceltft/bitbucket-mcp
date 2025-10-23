@@ -2,6 +2,7 @@ import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
 import { WorkspaceInputSchema } from '../types/index.js';
+import { ToolCategory } from '../auth-capabilities.js';
 
 // =============================================================================
 // INPUT VALIDATION SCHEMAS
@@ -236,5 +237,14 @@ export class WorkspaceTools extends BaseTool {
     });
 
     return handlers;
+  }
+
+  /**
+   * Returns the tool category for this tool module.
+   *
+   * @returns ToolCategory.WORKSPACE indicating this module provides workspace tools
+   */
+  getToolCategory(): ToolCategory {
+    return ToolCategory.WORKSPACE;
   }
 }

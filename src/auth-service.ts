@@ -14,6 +14,7 @@
  */
 
 import { AuthConfig, AuthMethod } from './types.js';
+import { AuthCapabilities } from './auth-capabilities.js';
 
 /**
  * Authentication header interface for API requests.
@@ -42,6 +43,7 @@ export interface AuthHeader {
  */
 export class AuthService {
   private config: AuthConfig;
+  private capabilities: AuthCapabilities;
 
   /**
    * Creates a new AuthService instance.
@@ -54,6 +56,7 @@ export class AuthService {
       throw new Error('Authentication configuration is required');
     }
     this.config = config;
+    this.capabilities = new AuthCapabilities(config);
   }
 
   /**
@@ -204,8 +207,8 @@ export class AuthService {
         if (!this.config.apiToken) {
           errors.push('API token is required for API Token authentication');
         }
-        if (this.config.apiToken && !this.config.apiToken.startsWith('ATBBT')) {
-          errors.push('API token must start with ATBBT');
+        if (this.config.apiToken && this.config.apiToken.length < 20) {
+          errors.push('API token appears to be too short (minimum 20 characters)');
         }
         break;
 
@@ -223,6 +226,18 @@ export class AuthService {
       isValid: errors.length === 0,
       errors,
     };
+  }
+
+  /**
+   * Gets the authentication capabilities for this service.
+   *
+   * Capabilities determine which tools and features are available based on
+   * the authentication method and its associated permissions.
+   *
+   * @returns AuthCapabilities instance with available capabilities and tool access
+   */
+  public getCapabilities(): AuthCapabilities {
+    return this.capabilities;
   }
 }
 

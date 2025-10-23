@@ -19,7 +19,15 @@
 
 // Load environment variables from .env file
 import dotenv from 'dotenv';
-dotenv.config();
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+// Get the directory of this file to locate .env
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const envPath = path.resolve(__dirname, '..', '.env');
+
+dotenv.config({ path: envPath });
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -30,11 +38,12 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { BitbucketClient } from './clients/index.js';
 import { AuthService, createAuthService } from './auth-service.js';
+import { AuthCapabilities } from './auth-capabilities.js';
 import { validateAuthenticationToken } from './token-validator.js';
 import { createLogger, gracefulShutdown as loggerShutdown } from './logger.js';
 import { createErrorHandler } from './error-handler.js';
 import { createRateLimiter } from './rate-limiter.js';
-import { ConfigManager, getConfig } from './config.js';
+import { ConfigManager } from './config.js';
 import {
   WorkspaceTools,
   RepositoryTools,
@@ -75,6 +84,9 @@ class BitbucketMCPServer {
 
   /** Authentication service for token management */
   private authService?: AuthService;
+
+  /** Authentication capabilities for determining available tools */
+  private authCapabilities?: AuthCapabilities;
 
   /** Array of tool modules that provide Bitbucket operations */
   private toolModules: BaseTool[] = [];
@@ -176,9 +188,14 @@ class BitbucketMCPServer {
       // Initialize authentication service
       this.authService = createAuthService(authConfig);
 
+      // Get authentication capabilities for tool filtering
+      this.authCapabilities = this.authService.getCapabilities();
+
       this.logger.info('Authentication service initialized', {
         operation: 'auth_service_init',
         method: this.authService.getAuthMethod(),
+        authMethod: this.authService.getAuthMethod(),
+        availableCapabilities: this.authCapabilities.getAvailableCapabilities(),
       });
 
       // Validate authentication token
@@ -248,8 +265,8 @@ class BitbucketMCPServer {
    *
    * Creates instances of each tool module category (Workspace, Repository, Branch,
    * PullRequest, Commit, and Issue tools) and collects their handler functions into a
-   * central registry for request routing. Validates that no duplicate tool names
-   * exist across modules.
+   * central registry for request routing. Filters tool modules based on authentication
+   * capabilities to ensure only available tools are registered.
    *
    * @private
    * @throws {Error} If BitbucketClient is not initialized
@@ -259,12 +276,16 @@ class BitbucketMCPServer {
       throw new Error('BitbucketClient not initialized');
     }
 
+    if (!this.authCapabilities) {
+      throw new Error('Authentication capabilities not initialized');
+    }
+
     this.logger.debug('Initializing tool modules', {
       operation: 'tool_modules_init',
     });
 
     // Initialize all tool modules
-    this.toolModules = [
+    const allToolModules = [
       new WorkspaceTools(this.bitbucketClient),
       new RepositoryTools(this.bitbucketClient),
       new BranchTools(this.bitbucketClient),
@@ -273,7 +294,30 @@ class BitbucketMCPServer {
       new IssueTools(this.bitbucketClient),
     ];
 
-    // Collect all handlers from tool modules
+    // Filter tool modules based on authentication capabilities
+    this.toolModules = [];
+    const filteredOutTools: string[] = [];
+
+    for (const toolModule of allToolModules) {
+      const category = toolModule.getToolCategory();
+      if (this.authCapabilities.isToolCategoryAvailable(category)) {
+        this.toolModules.push(toolModule);
+      } else {
+        const reason = this.authCapabilities.getUnavailabilityReason(category);
+        filteredOutTools.push(`${category} (${reason})`);
+      }
+    }
+
+    // Log if tools were filtered out
+    if (filteredOutTools.length > 0) {
+      this.logger.info('Tool categories filtered out due to insufficient capabilities', {
+        operation: 'tool_modules_capability_filter',
+        filteredCategories: filteredOutTools,
+        authMethod: this.authService?.getAuthMethod(),
+      });
+    }
+
+    // Collect all handlers from available tool modules
     this.toolHandlers.clear();
     for (const toolModule of this.toolModules) {
       const handlers = toolModule.getHandlers();
@@ -290,7 +334,9 @@ class BitbucketMCPServer {
 
     this.logger.info('Tool modules initialized', {
       operation: 'tool_modules_init_complete',
-      moduleCount: this.toolModules.length,
+      totalModules: allToolModules.length,
+      availableModules: this.toolModules.length,
+      filteredModules: filteredOutTools.length,
       toolCount: this.toolHandlers.size,
     });
   }
