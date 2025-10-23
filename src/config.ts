@@ -3,9 +3,9 @@
  *
  * This module provides a comprehensive configuration management solution that:
  * - Validates environment variables using Zod schemas
- * - Manages server, OAuth, logging, and rate limiting configurations
+ * - Manages authentication, logging, and rate limiting configurations
  * - Provides type-safe access to configuration values
- * - Supports runtime configuration updates for OAuth tokens
+ * - Supports both API Token and Repository Token authentication methods
  * - Implements singleton pattern for global configuration access
  *
  * The configuration system automatically loads and validates environment variables
@@ -24,38 +24,36 @@ import { getVersion } from './version.js';
  * boolean parsing, and validation constraints for security and functionality.
  *
  * Categories of configuration:
- * - OAuth: Bitbucket API authentication credentials
- * - Server: Port, logging level, and environment settings
- * - Logging: Multi-transport logging with web viewer support
+ * - Authentication: API Token or Repository Access Token credentials
+ * - Logging: Console and file logging configuration
  * - Rate Limiting: API throttling to respect Bitbucket limits
- * - Token Storage: Encrypted storage for OAuth tokens
  * - Pull Requests: Default behavior for PR operations
  */
 const EnvironmentSchema = z.object({
-  // OAuth Configuration
-  BITBUCKET_CLIENT_ID: z.string().min(1, 'BITBUCKET_CLIENT_ID is required'),
-  BITBUCKET_CLIENT_SECRET: z.string().min(1, 'BITBUCKET_CLIENT_SECRET is required'),
-  BITBUCKET_ACCESS_TOKEN: z.string().optional(),
-  BITBUCKET_REFRESH_TOKEN: z.string().optional(),
-  
-  // Server Configuration
-  MCP_SERVER_PORT: z.string().regex(/^\d+$/, 'MCP_SERVER_PORT must be a number').transform(Number).pipe(z.number().int().min(1).max(65535)).optional(),
+  // Authentication Configuration - Method 1: API Tokens (username + token)
+  BITBUCKET_USERNAME: z.string().min(1, 'Username required when using API tokens').optional(),
+  BITBUCKET_API_TOKEN: z.string()
+    .min(1, 'API token required when using username')
+    .regex(/^ATBBT[A-Za-z0-9_-]+$/, 'Invalid API token format (should start with ATBBT)')
+    .optional(),
+
+  // Authentication Configuration - Method 2: Repository Access Tokens
+  BITBUCKET_REPOSITORY_ACCESS_TOKEN: z.string().min(1, 'Repository access token').optional(),
+
+  // Optional default workspace
+  BITBUCKET_WORKSPACE: z.string().optional(),
+
+  // Logging Configuration
   LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug']).optional(),
-  
-  // Logging Configuration - Multi-transport logging system with web viewer
-  /** Enable real-time web log viewer interface (default: true) */
-  ENABLE_LOG_VIEWER: z.string().transform(val => val === 'true').pipe(z.boolean()).optional(),
   /** Enable console logging output with pretty formatting (default: true) */
   ENABLE_CONSOLE_LOGGING: z.string().transform(val => val === 'true').pipe(z.boolean()).optional(),
   /** Enable file logging output in JSON format (default: false) */
   ENABLE_FILE_LOGGING: z.string().transform(val => val === 'true').pipe(z.boolean()).optional(),
   /** Path for log file when file logging is enabled (default: ./logs/bitbucket-mcp.log) */
   LOG_FILE_PATH: z.string().optional(),
-  /** Maximum number of log entries to keep in memory for web viewer (default: 1000) */
-  LOG_VIEWER_MAX_ENTRIES: z.string().regex(/^\d+$/, 'LOG_VIEWER_MAX_ENTRIES must be a number').transform(Number).pipe(z.number().int().min(10)).optional(),
   /** Enable structured logging with additional metadata (default: true) */
   ENABLE_STRUCTURED_LOGGING: z.string().transform(val => val === 'true').pipe(z.boolean()).optional(),
-  
+
   // Rate Limiting Configuration - Controls API request throttling to respect Bitbucket limits
   /** Maximum number of concurrent requests to Bitbucket API (default: 10) */
   RATE_LIMIT_MAX_CONCURRENT: z.string().regex(/^\d+$/, 'RATE_LIMIT_MAX_CONCURRENT must be a number').transform(Number).pipe(z.number().int().min(1)).optional(),
@@ -67,10 +65,6 @@ const EnvironmentSchema = z.object({
   RATE_LIMIT_RESERVOIR_REFRESH_AMOUNT: z.string().regex(/^\d+$/, 'RATE_LIMIT_RESERVOIR_REFRESH_AMOUNT must be a number').transform(Number).pipe(z.number().int().min(1)).optional(),
   /** Reservoir refresh interval in milliseconds (default: 60000) */
   RATE_LIMIT_RESERVOIR_REFRESH_INTERVAL: z.string().regex(/^\d+$/, 'RATE_LIMIT_RESERVOIR_REFRESH_INTERVAL must be a number').transform(Number).pipe(z.number().int().min(1000)).optional(),
-  
-  // Token Storage Configuration
-  TOKEN_ENCRYPTION_KEY: z.string().min(32, 'TOKEN_ENCRYPTION_KEY must be at least 32 characters').optional(),
-  TOKEN_STORAGE_FILE_PATH: z.string().optional(),
 
   // Pull Request Configuration
   /** Auto-close branch when PR is merged (default: true) */
@@ -156,26 +150,34 @@ export class ConfigManager {
     try {
       // Load environment variables
       const env = {
-        BITBUCKET_CLIENT_ID: process.env.BITBUCKET_CLIENT_ID,
-        BITBUCKET_CLIENT_SECRET: process.env.BITBUCKET_CLIENT_SECRET,
-        BITBUCKET_ACCESS_TOKEN: process.env.BITBUCKET_ACCESS_TOKEN,
-        BITBUCKET_REFRESH_TOKEN: process.env.BITBUCKET_REFRESH_TOKEN,
-        MCP_SERVER_PORT: process.env.MCP_SERVER_PORT,
+        // Authentication Configuration - Method 1: API Tokens (username + token)
+        BITBUCKET_USERNAME: process.env.BITBUCKET_USERNAME,
+        BITBUCKET_API_TOKEN: process.env.BITBUCKET_API_TOKEN,
+
+        // Authentication Configuration - Method 2: Repository Access Tokens
+        BITBUCKET_REPOSITORY_ACCESS_TOKEN: process.env.BITBUCKET_REPOSITORY_ACCESS_TOKEN,
+
+        // Optional default workspace
+        BITBUCKET_WORKSPACE: process.env.BITBUCKET_WORKSPACE,
+
+        // Logging Configuration
         LOG_LEVEL: process.env.LOG_LEVEL,
-        ENABLE_LOG_VIEWER: process.env.ENABLE_LOG_VIEWER,
         ENABLE_CONSOLE_LOGGING: process.env.ENABLE_CONSOLE_LOGGING,
         ENABLE_FILE_LOGGING: process.env.ENABLE_FILE_LOGGING,
         LOG_FILE_PATH: process.env.LOG_FILE_PATH,
-        LOG_VIEWER_MAX_ENTRIES: process.env.LOG_VIEWER_MAX_ENTRIES,
         ENABLE_STRUCTURED_LOGGING: process.env.ENABLE_STRUCTURED_LOGGING,
+
+        // Rate Limiting Configuration
         RATE_LIMIT_MAX_CONCURRENT: process.env.RATE_LIMIT_MAX_CONCURRENT,
         RATE_LIMIT_MIN_TIME: process.env.RATE_LIMIT_MIN_TIME,
         RATE_LIMIT_RESERVOIR: process.env.RATE_LIMIT_RESERVOIR,
         RATE_LIMIT_RESERVOIR_REFRESH_AMOUNT: process.env.RATE_LIMIT_RESERVOIR_REFRESH_AMOUNT,
         RATE_LIMIT_RESERVOIR_REFRESH_INTERVAL: process.env.RATE_LIMIT_RESERVOIR_REFRESH_INTERVAL,
-        TOKEN_ENCRYPTION_KEY: process.env.TOKEN_ENCRYPTION_KEY,
-        TOKEN_STORAGE_FILE_PATH: process.env.TOKEN_STORAGE_FILE_PATH,
+
+        // Pull Request Configuration
         AUTO_CLOSE_BRANCH_ON_PR_MERGE: process.env.AUTO_CLOSE_BRANCH_ON_PR_MERGE,
+
+        // Node Environment
         NODE_ENV: process.env.NODE_ENV,
       };
 
@@ -204,27 +206,26 @@ export class ConfigManager {
     // Build server configuration
     const serverConfigInput = {
       version: getVersion(), // Load version dynamically from package.json
-      port: this.environment.MCP_SERVER_PORT,
+      // Note: MCP_SERVER_PORT env var removed in v2.0 (web server eliminated)
+      // Providing default port for backward compatibility (port removed in Task 2.4)
+      port: 8080, // Default port - web server no longer used
       logLevel: this.environment.LOG_LEVEL,
       logging: {
-        enableLogViewer: this.environment.ENABLE_LOG_VIEWER,
-        enableConsoleLogging: this.environment.ENABLE_CONSOLE_LOGGING,
-        enableFileLogging: this.environment.ENABLE_FILE_LOGGING,
-        logFilePath: this.environment.LOG_FILE_PATH,
-        logViewerMaxEntries: this.environment.LOG_VIEWER_MAX_ENTRIES,
-        enableStructuredLogging: this.environment.ENABLE_STRUCTURED_LOGGING,
+        // Note: enableLogViewer removed (web server no longer used in v2.0)
+        enableConsoleLogging: this.environment.ENABLE_CONSOLE_LOGGING ?? true,
+        enableFileLogging: this.environment.ENABLE_FILE_LOGGING ?? false,
+        logFilePath: this.environment.LOG_FILE_PATH || './logs/bitbucket-mcp.log',
+        // Note: logViewerMaxEntries removed
+        enableStructuredLogging: this.environment.ENABLE_STRUCTURED_LOGGING ?? true,
       },
       rateLimit: {
-        maxConcurrent: this.environment.RATE_LIMIT_MAX_CONCURRENT,
-        minTime: this.environment.RATE_LIMIT_MIN_TIME,
-        reservoir: this.environment.RATE_LIMIT_RESERVOIR,
-        reservoirRefreshAmount: this.environment.RATE_LIMIT_RESERVOIR_REFRESH_AMOUNT,
-        reservoirRefreshInterval: this.environment.RATE_LIMIT_RESERVOIR_REFRESH_INTERVAL,
+        maxConcurrent: this.environment.RATE_LIMIT_MAX_CONCURRENT ?? 10,
+        minTime: this.environment.RATE_LIMIT_MIN_TIME ?? 100,
+        reservoir: this.environment.RATE_LIMIT_RESERVOIR ?? 100,
+        reservoirRefreshAmount: this.environment.RATE_LIMIT_RESERVOIR_REFRESH_AMOUNT ?? 100,
+        reservoirRefreshInterval: this.environment.RATE_LIMIT_RESERVOIR_REFRESH_INTERVAL ?? 60000,
       },
-      tokenStorage: this.environment.TOKEN_ENCRYPTION_KEY ? {
-        encryptionKey: this.environment.TOKEN_ENCRYPTION_KEY,
-        filePath: this.environment.TOKEN_STORAGE_FILE_PATH || './tokens.enc',
-      } : undefined,
+      // Note: tokenStorage removed (tokens stored in env vars in v2.0)
       pullRequest: {
         autoCloseBranchOnMerge: this.environment.AUTO_CLOSE_BRANCH_ON_PR_MERGE ?? true,
       },
@@ -232,14 +233,23 @@ export class ConfigManager {
 
     this.config = ServerConfigSchema.parse(serverConfigInput);
 
-    // Build OAuth configuration
+    // Build authentication configuration from environment variables
+    // Supports dual authentication methods: API Token or Repository Token
     const oauthConfigInput = {
-      clientId: this.environment.BITBUCKET_CLIENT_ID,
-      clientSecret: this.environment.BITBUCKET_CLIENT_SECRET,
-      accessToken: this.environment.BITBUCKET_ACCESS_TOKEN,
-      refreshToken: this.environment.BITBUCKET_REFRESH_TOKEN,
+      // Authentication method will be determined from environment variables
+      // Method 1: API Token (username + token) - uses HTTP Basic Auth
+      apiToken: this.environment.BITBUCKET_API_TOKEN,
+      username: this.environment.BITBUCKET_USERNAME,
+
+      // Method 2: Repository Token - uses Bearer token
+      repositoryToken: this.environment.BITBUCKET_REPOSITORY_ACCESS_TOKEN,
+
+      // Optional workspace
+      workspace: this.environment.BITBUCKET_WORKSPACE,
     };
 
+    // Note: EnhancedBitbucketOAuthConfigSchema still used here for backward compatibility
+    // This will be replaced with new AuthConfig type in Task 2.2-2.3
     this.oauthConfig = EnhancedBitbucketOAuthConfigSchema.parse(oauthConfigInput);
   }
 
@@ -321,29 +331,33 @@ export class ConfigManager {
    * Validates the complete configuration on startup.
    *
    * Performs comprehensive validation of all configuration sections to ensure
-   * the server can start safely. Checks required OAuth credentials, token storage
-   * setup, rate limiting parameters, and network settings.
+   * the server can start safely. Checks required authentication credentials,
+   * rate limiting parameters, and other critical settings.
    *
    * @returns Validation result with success flag and detailed error messages
    */
   public validateConfig(): { isValid: boolean; errors: string[] } {
     const errors: string[] = [];
 
-    // Check required OAuth configuration
-    if (!this.oauthConfig.clientId) {
-      errors.push('BITBUCKET_CLIENT_ID is required');
-    }
-    if (!this.oauthConfig.clientSecret) {
-      errors.push('BITBUCKET_CLIENT_SECRET is required');
+    // Validate authentication configuration - must have one of two methods
+    const hasApiTokenAuth = this.environment.BITBUCKET_USERNAME && this.environment.BITBUCKET_API_TOKEN;
+    const hasRepositoryTokenAuth = this.environment.BITBUCKET_REPOSITORY_ACCESS_TOKEN;
+
+    if (!hasApiTokenAuth && !hasRepositoryTokenAuth) {
+      errors.push('Authentication required: Either (BITBUCKET_USERNAME + BITBUCKET_API_TOKEN) or BITBUCKET_REPOSITORY_ACCESS_TOKEN must be configured');
     }
 
-    // Validate token storage configuration if provided
-    if (this.config.tokenStorage) {
-      if (!this.config.tokenStorage.encryptionKey) {
-        errors.push('TOKEN_ENCRYPTION_KEY is required when token storage is enabled');
-      } else if (this.config.tokenStorage.encryptionKey.length < 32) {
-        errors.push('TOKEN_ENCRYPTION_KEY must be at least 32 characters');
-      }
+    // Validate if using API Token method
+    if (this.environment.BITBUCKET_USERNAME && !this.environment.BITBUCKET_API_TOKEN) {
+      errors.push('BITBUCKET_API_TOKEN is required when BITBUCKET_USERNAME is provided');
+    }
+    if (this.environment.BITBUCKET_API_TOKEN && !this.environment.BITBUCKET_USERNAME) {
+      errors.push('BITBUCKET_USERNAME is required when BITBUCKET_API_TOKEN is provided');
+    }
+
+    // Validate API token format if provided
+    if (this.environment.BITBUCKET_API_TOKEN && !this.environment.BITBUCKET_API_TOKEN.startsWith('ATBBT')) {
+      errors.push('BITBUCKET_API_TOKEN must start with ATBBT (invalid token format)');
     }
 
     // Validate rate limiting configuration
@@ -354,10 +368,8 @@ export class ConfigManager {
       errors.push('Rate limit minTime must be non-negative');
     }
 
-    // Validate port configuration
-    if (this.config.port < 1 || this.config.port > 65535) {
-      errors.push('Port must be between 1 and 65535');
-    }
+    // Note: Port validation no longer required (port no longer used in v2.0)
+    // Port field will be removed in Task 2.4
 
     return {
       isValid: errors.length === 0,
@@ -375,25 +387,36 @@ export class ConfigManager {
    * @returns Configuration summary object safe for logging
    */
   public getConfigSummary(): Record<string, any> {
+    // Determine which authentication method is configured
+    const hasApiTokenAuth = this.environment.BITBUCKET_USERNAME && this.environment.BITBUCKET_API_TOKEN;
+    const hasRepositoryTokenAuth = this.environment.BITBUCKET_REPOSITORY_ACCESS_TOKEN;
+
     return {
       server: {
-        port: this.config.port,
         logLevel: this.config.logLevel,
         environment: this.environment.NODE_ENV,
       },
-      oauth: {
-        clientId: this.oauthConfig.clientId ? '[SET]' : '[NOT SET]',
-        clientSecret: this.oauthConfig.clientSecret ? '[SET]' : '[NOT SET]',
-        accessToken: this.oauthConfig.accessToken ? '[SET]' : '[NOT SET]',
-        refreshToken: this.oauthConfig.refreshToken ? '[SET]' : '[NOT SET]',
+      authentication: {
+        method: hasApiTokenAuth ? 'API Token' : hasRepositoryTokenAuth ? 'Repository Token' : 'NOT CONFIGURED',
+        username: this.environment.BITBUCKET_USERNAME ? '[SET]' : '[NOT SET]',
+        apiToken: this.environment.BITBUCKET_API_TOKEN ? '[SET]' : '[NOT SET]',
+        repositoryToken: this.environment.BITBUCKET_REPOSITORY_ACCESS_TOKEN ? '[SET]' : '[NOT SET]',
+        workspace: this.environment.BITBUCKET_WORKSPACE || '[DEFAULT]',
       },
-      rateLimit: this.config.rateLimit,
-      tokenStorage: this.config.tokenStorage ? {
-        enabled: true,
-        filePath: this.config.tokenStorage.filePath,
-        encryptionKey: '[SET]',
-      } : {
-        enabled: false,
+      logging: {
+        level: this.config.logLevel,
+        consoleLogging: this.config.logging.enableConsoleLogging,
+        fileLogging: this.config.logging.enableFileLogging,
+        logFilePath: this.config.logging.logFilePath,
+        structuredLogging: this.config.logging.enableStructuredLogging,
+      },
+      rateLimit: {
+        maxConcurrent: this.config.rateLimit.maxConcurrent,
+        minTime: this.config.rateLimit.minTime,
+        reservoir: this.config.rateLimit.reservoir,
+      },
+      pullRequest: {
+        autoCloseBranchOnMerge: this.config.pullRequest.autoCloseBranchOnMerge,
       },
     };
   }
