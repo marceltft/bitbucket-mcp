@@ -28,16 +28,12 @@ import { z } from 'zod';
  * Defines options for multiple output destinations and logging behavior.
  */
 export const LoggingConfigSchema = z.object({
-  /** Enable real-time web log viewer */
-  enableLogViewer: z.boolean().default(true),
   /** Enable console logging output */
   enableConsoleLogging: z.boolean().default(true),
   /** Enable file logging output */
   enableFileLogging: z.boolean().default(false),
   /** Path for log file when file logging is enabled */
   logFilePath: z.string().default('./logs/bitbucket-mcp.log'),
-  /** Maximum number of log entries to keep in memory for web viewer */
-  logViewerMaxEntries: z.number().int().min(10).default(1000),
   /** Enable structured logging with additional metadata */
   enableStructuredLogging: z.boolean().default(true),
 });
@@ -52,8 +48,8 @@ export type LoggingConfig = z.infer<typeof LoggingConfigSchema>;
 export const ServerConfigSchema = z.object({
   /** Application version (loaded dynamically from package.json) */
   version: z.string().default('unknown'),
-  /** Server port number (1-65535) */
-  port: z.number().int().min(1).max(65535).default(3000),
+  /** Note: port field removed in v2.0 (no persistent web server) */
+  port: z.number().int().min(1).max(65535).default(8080).optional().readonly(), // Legacy field, ignored
   /** Logging level for server operations */
   logLevel: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
   /** Logging configuration for multiple output destinations */
@@ -71,13 +67,8 @@ export const ServerConfigSchema = z.object({
     /** Reservoir refresh interval in milliseconds - how often tokens are replenished */
     reservoirRefreshInterval: z.number().int().min(1000).default(60000),
   }).default({}),
-  /** Optional encrypted token storage configuration */
-  tokenStorage: z.object({
-    /** Encryption key (minimum 32 characters for security) */
-    encryptionKey: z.string().min(32, 'Encryption key must be at least 32 characters'),
-    /** File path for encrypted token storage */
-    filePath: z.string().default('./tokens.enc'),
-  }).optional(),
+  /** Note: tokenStorage field removed in v2.0 (no encrypted token persistence needed) */
+  // Old field removed - v2.0 uses environment variables for authentication tokens
   /** Pull request configuration options */
   pullRequest: z.object({
     /** Automatically close source branch when PR is merged (default: true) */
@@ -126,8 +117,17 @@ export class ValidationError extends Error {
 }
 
 /**
- * Error thrown when authentication fails or tokens are invalid.
- * Indicates that the user needs to re-authenticate or refresh tokens.
+ * Error thrown when authentication fails or credentials are invalid.
+ *
+ * Indicates problems with authentication including:
+ * - Invalid or malformed tokens
+ * - Missing required credentials
+ * - Expired or revoked tokens
+ * - Invalid token format
+ * - Authentication validation failures
+ *
+ * In v2.0, this replaces OAuth-related errors with token-based auth errors.
+ * Users need to verify their token configuration in environment variables.
  */
 export class AuthenticationError extends Error {
   constructor(message: string) {
@@ -159,48 +159,78 @@ export class BitbucketApiError extends Error {
 }
 
 // =============================================================================
-// OAUTH CONFIGURATION SCHEMAS
+// AUTHENTICATION CONFIGURATION (v2.0) - ACCESS TOKEN BASED
+// =============================================================================
+//
+// NOTE: Old OAuth configuration schemas removed as part of v2.0 simplification:
+// - BitbucketOAuthConfigSchema (v1.0 basic OAuth config)
+// - EnhancedBitbucketOAuthConfigSchema (v1.0 enhanced OAuth with token metadata)
+//
+// Previous OAuth components deleted in Phase 4:
+// - src/oauth-service.ts
+// - src/web-oauth.ts
+// - src/web-server.ts
+// - src/token-storage.ts
+// - src/tools/oauth-tools.ts
+//
+// New authentication system features:
+// - API Token: username + token (HTTP Basic Auth)
+// - Repository Token: token only (Bearer token)
+// - Auto-detection of authentication method
+// - No token refresh complexity (tokens don't expire)
 // =============================================================================
 
 /**
- * Basic OAuth configuration schema for Bitbucket.
- * Defines the minimum required OAuth client credentials.
+ * Authentication method enumeration for v2.0 token-based authentication.
+ * Supports two methods: API Tokens (with username) or Repository Tokens (standalone).
  */
-export const BitbucketOAuthConfigSchema = z.object({
-  /** OAuth client ID from Bitbucket app registration */
-  clientId: z.string(),
-  /** OAuth client secret from Bitbucket app registration */
-  clientSecret: z.string(),
-  /** Optional pre-configured access token */
-  accessToken: z.string().optional(),
-  /** Optional pre-configured refresh token */
-  refreshToken: z.string().optional(),
-});
-
-/** Inferred TypeScript type for basic OAuth configuration */
-export type BitbucketOAuthConfig = z.infer<typeof BitbucketOAuthConfigSchema>;
+export enum AuthMethod {
+  /** API Token authentication using HTTP Basic Auth (username + token) */
+  API_TOKEN = 'api_token',
+  /** Repository Token authentication using Bearer token */
+  REPOSITORY_TOKEN = 'repository_token',
+}
 
 /**
- * Enhanced OAuth configuration schema with additional validation and token metadata.
- * Extends the basic schema with stricter validation and token expiration tracking.
+ * API Token authentication configuration (v2.0).
+ * Uses HTTP Basic Auth with username and API token (format: ATBBT...).
+ * API Tokens are user-account level tokens valid across all repositories.
  */
-export const EnhancedBitbucketOAuthConfigSchema = BitbucketOAuthConfigSchema.extend({
-  /** OAuth client ID (required, non-empty) */
-  clientId: z.string().min(1, 'Client ID is required'),
-  /** OAuth client secret (required, non-empty) */
-  clientSecret: z.string().min(1, 'Client secret is required'),
-  /** Optional access token for immediate authentication */
-  accessToken: z.string().optional(),
-  /** Optional refresh token for automatic token renewal */
-  refreshToken: z.string().optional(),
-  /** Optional token expiration timestamp */
-  expiresAt: z.number().optional(),
-  /** Token type (defaults to 'Bearer') */
-  tokenType: z.string().default('Bearer'),
+export const ApiTokenAuthSchema = z.object({
+  method: z.literal(AuthMethod.API_TOKEN),
+  username: z.string().min(1, 'Username is required for API token authentication'),
+  apiToken: z.string()
+    .regex(/^ATBBT[A-Za-z0-9_-]+$/, 'API token must start with ATBBT'),
+  workspace: z.string().optional(),
 });
 
-/** Inferred TypeScript type for enhanced OAuth configuration */
-export type EnhancedBitbucketOAuthConfig = z.infer<typeof EnhancedBitbucketOAuthConfigSchema>;
+export type ApiTokenAuth = z.infer<typeof ApiTokenAuthSchema>;
+
+/**
+ * Repository Token authentication configuration (v2.0).
+ * Uses Bearer token authentication with a repository-scoped token.
+ * Repository tokens are limited to a single repository.
+ */
+export const RepositoryTokenAuthSchema = z.object({
+  method: z.literal(AuthMethod.REPOSITORY_TOKEN),
+  repositoryToken: z.string().min(1, 'Repository token is required'),
+  workspace: z.string().optional(),
+});
+
+export type RepositoryTokenAuth = z.infer<typeof RepositoryTokenAuthSchema>;
+
+/**
+ * Combined authentication configuration schema (v2.0).
+ * Supports dual authentication methods using discriminated union:
+ * - API Token: For user-account level access with username + token
+ * - Repository Token: For single-repository access with token only
+ */
+export const AuthConfigSchema = z.discriminatedUnion('method', [
+  ApiTokenAuthSchema,
+  RepositoryTokenAuthSchema,
+]);
+
+export type AuthConfig = z.infer<typeof AuthConfigSchema>;
 
 // =============================================================================
 // GENERIC API RESPONSE INTERFACE

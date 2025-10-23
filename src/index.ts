@@ -5,12 +5,11 @@
  *
  * This file orchestrates the initialization and management of a full-featured MCP server
  * that enables Claude to interact with Bitbucket repositories through a standardized interface.
- * The server provides comprehensive OAuth 2.0 authentication, rate limiting, error handling,
+ * The server provides comprehensive token-based authentication, rate limiting, error handling,
  * and modular tool architecture for Bitbucket operations.
  *
  * Key features:
- * - OAuth 2.0 authentication with automatic token refresh
- * - Secure token storage with encryption
+ * - Token-based authentication (API Token or Repository Token)
  * - Rate limiting to respect Bitbucket API limits
  * - Comprehensive error handling and retry logic
  * - Modular tool architecture for maintainability
@@ -30,22 +29,13 @@ import {
   Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import { BitbucketClient } from './clients/index.js';
-import { BitbucketOAuthService } from './oauth-service.js';
-import { TokenStorage } from './token-storage.js';
-import { createLogger, getTransportManager, gracefulShutdown as loggerShutdown } from './logger.js';
+import { AuthService, createAuthService } from './auth-service.js';
+import { validateAuthenticationToken } from './token-validator.js';
+import { createLogger, gracefulShutdown as loggerShutdown } from './logger.js';
 import { createErrorHandler } from './error-handler.js';
 import { createRateLimiter } from './rate-limiter.js';
 import { ConfigManager, getConfig } from './config.js';
-import { WebServer } from './web-server.js';
-import { OAuthWebService } from './web-oauth.js';
-import { WebLogViewerService, createWebLogViewerService } from './web-log-viewer.js';
-import type {
-  WebServerConfig,
-  OAuthServiceConfig,
-  LogViewerServiceConfig,
-} from './web-interfaces.js';
 import {
-  OAuthTools,
   WorkspaceTools,
   RepositoryTools,
   BranchTools,
@@ -61,13 +51,13 @@ import {
  *
  * This class serves as the central coordinator for the Bitbucket MCP server, managing:
  * - Server lifecycle (initialization, startup, shutdown)
- * - Service orchestration (OAuth, HTTP client, token storage)
+ * - Service orchestration (Authentication, HTTP client)
  * - Tool module registration and delegation
  * - Request routing and authentication enforcement
  * - Error handling and logging
  *
  * The server implements a modular architecture where different categories of operations
- * (OAuth, workspaces, repositories, branches, pull requests) are handled by specialized
+ * (workspaces, repositories, branches, pull requests) are handled by specialized
  * tool modules that extend the BaseTool class.
  *
  * @example
@@ -83,11 +73,8 @@ class BitbucketMCPServer {
   /** HTTP client for making authenticated requests to Bitbucket API */
   private bitbucketClient?: BitbucketClient;
 
-  /** OAuth 2.0 service for authentication and token management */
-  private oauthService?: BitbucketOAuthService;
-
-  /** Secure storage for OAuth tokens with encryption */
-  private tokenStorage?: TokenStorage;
+  /** Authentication service for token management */
+  private authService?: AuthService;
 
   /** Array of tool modules that provide Bitbucket operations */
   private toolModules: BaseTool[] = [];
@@ -95,7 +82,7 @@ class BitbucketMCPServer {
   /** Map of tool names to their handler functions for quick lookup */
   private toolHandlers: Map<string, ToolHandler> = new Map();
 
-  /** Configuration manager for server and OAuth settings */
+  /** Configuration manager for server and authentication settings */
   private configManager: ConfigManager;
 
   /** Flag indicating whether the server has completed initialization */
@@ -103,15 +90,6 @@ class BitbucketMCPServer {
 
   /** Logger instance for structured logging throughout the server */
   private logger!: ReturnType<typeof createLogger>;
-
-  /** Modular web server for OAuth callbacks and log viewer */
-  private webServer?: WebServer;
-
-  /** OAuth web service for authentication callbacks */
-  private oauthWebService?: OAuthWebService;
-
-  /** Log viewer web service for real-time log monitoring */
-  private logViewerService?: WebLogViewerService;
 
   /**
    * Constructs a new Bitbucket MCP Server instance.
@@ -150,9 +128,10 @@ class BitbucketMCPServer {
    * 1. Validates configuration against schema requirements
    * 2. Initializes logging with appropriate level
    * 3. Sets up error handling and rate limiting
-   * 4. Configures token storage (if enabled)
-   * 5. Initializes OAuth service and Bitbucket client
-   * 6. Registers all tool modules and their handlers
+   * 4. Initializes authentication service
+   * 5. Validates authentication token
+   * 6. Creates Bitbucket client
+   * 7. Registers all tool modules and their handlers
    *
    * @private
    * @throws {Error} If any service fails to initialize or configuration is invalid
@@ -168,13 +147,13 @@ class BitbucketMCPServer {
       }
 
       const serverConfig = this.configManager.getServerConfig();
-      const oauthConfig = this.configManager.getOAuthConfig();
+      const authConfig = this.configManager.getAuthConfig();
 
-      // Initialize logger with transport configuration
+      // Initialize logger
       this.logger = createLogger({
         level: serverConfig.logLevel,
         service: 'bitbucket-mcp',
-        version: serverConfig.version, // Use dynamic version from package.json
+        version: serverConfig.version,
         logging: serverConfig.logging,
       });
 
@@ -194,23 +173,36 @@ class BitbucketMCPServer {
       // Initialize rate limiter
       createRateLimiter(serverConfig.rateLimit);
 
-      // Initialize token storage if configured
-      if (serverConfig.tokenStorage) {
-        this.tokenStorage = new TokenStorage(serverConfig.tokenStorage);
-        this.logger.info('Token storage initialized', {
-          operation: 'token_storage_init',
-          filePath: serverConfig.tokenStorage.filePath,
+      // Initialize authentication service
+      this.authService = createAuthService(authConfig);
+
+      this.logger.info('Authentication service initialized', {
+        operation: 'auth_service_init',
+        method: this.authService.getAuthMethod(),
+      });
+
+      // Validate authentication token
+      this.logger.info('Validating authentication token', {
+        operation: 'token_validation',
+      });
+
+      const validationResult = await validateAuthenticationToken(this.authService);
+
+      if (!validationResult.isValid) {
+        this.logger.error('Token validation failed', undefined, {
+          operation: 'token_validation_failed',
+          error: validationResult.errorMessage,
+          errorCode: validationResult.errorCode,
         });
+        throw new Error(`Token validation failed: ${validationResult.errorMessage}`);
       }
 
-      // Initialize OAuth service
-      this.oauthService = new BitbucketOAuthService(oauthConfig, this.tokenStorage);
+      this.logger.info('Authentication token validated successfully', {
+        operation: 'token_validation_success',
+      });
 
       // Initialize Bitbucket client
-      this.bitbucketClient = new BitbucketClient(this.oauthService);
-
-      // Initialize unified web server (for OAuth callbacks and log viewer)
-      await this.initializeWebServer();
+      this.bitbucketClient = new BitbucketClient(this.authService);
 
       // Initialize tool modules
       await this.initializeToolModules();
@@ -222,7 +214,7 @@ class BitbucketMCPServer {
       this.logger.info('Bitbucket MCP Server initialized successfully', {
         operation: 'server_init_complete',
         toolCount: this.toolHandlers.size,
-        isAuthenticated: await this.oauthService.isAuthenticated(),
+        isAuthenticated: true,
       });
 
     } catch (error) {
@@ -232,157 +224,39 @@ class BitbucketMCPServer {
           operation: 'server_init_error',
         });
       }
-      
+
       // Provide helpful error messages
       if (error instanceof Error) {
-        if (error.message.includes('BITBUCKET_CLIENT_ID')) {
-          console.error('\\nPlease set the following environment variables:');
-          console.error('  BITBUCKET_CLIENT_ID - Your Bitbucket OAuth client ID');
-          console.error('  BITBUCKET_CLIENT_SECRET - Your Bitbucket OAuth client secret');
-          console.error('\\nOptional environment variables:');
-          console.error('  BITBUCKET_ACCESS_TOKEN - Pre-obtained access token');
-          console.error('  BITBUCKET_REFRESH_TOKEN - Pre-obtained refresh token');
-          console.error('  TOKEN_ENCRYPTION_KEY - 32+ character key for token encryption');
+        if (error.message.includes('Authentication required')) {
+          console.error('\nPlease set one of the following authentication methods:');
+          console.error('\nMethod 1: API Token (username + token)');
+          console.error('  BITBUCKET_USERNAME - Your Bitbucket username');
+          console.error('  BITBUCKET_API_TOKEN - Your API token (starts with ATBBT)');
+          console.error('\nMethod 2: Repository Access Token');
+          console.error('  BITBUCKET_REPOSITORY_ACCESS_TOKEN - Repository access token');
+          console.error('\nOptional:');
+          console.error('  BITBUCKET_WORKSPACE - Default workspace to use');
         }
       }
-      
+
       process.exit(1);
-    }
-  }
-
-  /**
-   * Initialize the modular web server and its services.
-   *
-   * Creates and configures the web server with pluggable service modules
-   * for OAuth callbacks and log viewing. Each service is initialized
-   * independently and registered with the main web server.
-   *
-   * @private
-   */
-  private async initializeWebServer(): Promise<void> {
-    try {
-      const serverConfig = this.configManager.getServerConfig();
-      const transportManager = getTransportManager();
-
-      // Create web server configuration
-      const webServerConfig: WebServerConfig = {
-        port: serverConfig.port,
-        enabled: true,
-        basePath: '',
-        enableCors: false,
-        security: {
-          enabled: true,
-          customHeaders: {
-            'Server': 'Bitbucket-MCP-Server/1.0.0',
-          },
-        },
-      };
-
-      // Create the main web server
-      this.webServer = new WebServer(webServerConfig);
-
-      // Create and register OAuth service
-      const oauthConfig: OAuthServiceConfig = {
-        enabled: true,
-        paths: {
-          callback: '/callback',
-          success: '/oauth/success',
-          error: '/oauth/error',
-        },
-      };
-
-      this.oauthWebService = new OAuthWebService(oauthConfig);
-
-      // Set up OAuth callback handler
-      if (this.oauthService) {
-        this.oauthWebService.setCallbackHandler(async (code: string, state: string, error?: string) => {
-          if (error) {
-            this.logger.warn('OAuth callback received error', {
-              error,
-              operation: 'oauth_callback_error',
-            });
-            return;
-          }
-
-          try {
-            const tokenInfo = await this.oauthService!.exchangeCodeForToken(code);
-            this.logger.info('OAuth token exchange successful', {
-              operation: 'oauth_token_exchange_success',
-              hasRefreshToken: !!tokenInfo.refreshToken,
-            });
-          } catch (error) {
-            this.logger.error('Failed to exchange OAuth code for token', error, {
-              operation: 'oauth_token_exchange_error',
-            });
-          }
-        });
-
-        // Set up OAuth callback URL provider
-        this.oauthService.setCallbackUrlProvider(() => this.webServer!.getOAuthCallbackUrl());
-      }
-
-      this.webServer.registerService(this.oauthWebService);
-
-      // Create and register log viewer service if enabled
-      if (serverConfig.logging.enableLogViewer && transportManager) {
-        const logViewerConfig: LogViewerServiceConfig = {
-          enabled: true,
-          transportManager,
-          maxLogs: 1000,
-          enableWebSocket: true,
-          paths: {
-            viewer: '/',
-            api: '/api',
-            websocket: '/ws',
-          },
-          security: {
-            sanitizeLogs: true,
-            sensitivePatterns: [
-              /client_secret/i,
-              /access_token/i,
-              /refresh_token/i,
-            ],
-          },
-        };
-
-        this.logViewerService = new WebLogViewerService(logViewerConfig, transportManager);
-        this.webServer.registerService(this.logViewerService);
-      }
-
-      // Initialize and start the web server
-      await this.webServer.initialize();
-      await this.webServer.start();
-
-      this.logger.info('Modular web server initialized successfully', {
-        operation: 'web_server_init',
-        port: serverConfig.port,
-        baseUrl: this.webServer.getBaseUrl(),
-        logViewerUrl: this.webServer.getLogViewerUrl(),
-        oauthCallbackUrl: this.webServer.getOAuthCallbackUrl(),
-        serviceCount: this.webServer.getInfo().serviceCount,
-      });
-    } catch (error) {
-      this.logger.error('Failed to initialize web server', error, {
-        operation: 'web_server_init_error',
-      });
-      // Don't fail server startup if web server fails
     }
   }
 
   /**
    * Initializes and registers all tool modules.
    *
-   * Creates instances of each tool module category (OAuth, Workspace, Repository,
-   * Branch, and PullRequest tools) and collects their handler functions into a
+   * Creates instances of each tool module category (Workspace, Repository, Branch,
+   * PullRequest, Commit, and Issue tools) and collects their handler functions into a
    * central registry for request routing. Validates that no duplicate tool names
    * exist across modules.
    *
    * @private
-   * @throws {Error} If BitbucketClient or OAuth service are not initialized
+   * @throws {Error} If BitbucketClient is not initialized
    */
   private async initializeToolModules(): Promise<void> {
-    if (!this.bitbucketClient || !this.oauthService) {
-      throw new Error('BitbucketClient or OAuth service not initialized');
+    if (!this.bitbucketClient) {
+      throw new Error('BitbucketClient not initialized');
     }
 
     this.logger.debug('Initializing tool modules', {
@@ -391,7 +265,6 @@ class BitbucketMCPServer {
 
     // Initialize all tool modules
     this.toolModules = [
-      new OAuthTools(this.bitbucketClient, this.oauthService),
       new WorkspaceTools(this.bitbucketClient),
       new RepositoryTools(this.bitbucketClient),
       new BranchTools(this.bitbucketClient),
@@ -427,10 +300,7 @@ class BitbucketMCPServer {
    *
    * Registers handlers for the two core MCP operations:
    * - ListTools: Returns all available tools from registered modules
-   * - CallTool: Executes a specific tool with authentication and error handling
-   *
-   * The CallTool handler implements special logic for OAuth tools that don't
-   * require authentication and enforces authentication for all other tools.
+   * - CallTool: Executes a specific tool with error handling
    *
    * @private
    */
@@ -460,7 +330,7 @@ class BitbucketMCPServer {
         this.logger.error('Error listing tools', error, {
           operation: 'list_tools_error',
         });
-        
+
         return {
           tools: [],
         };
@@ -482,47 +352,6 @@ class BitbucketMCPServer {
           args: this.sanitizeArgsForLogging(args),
         });
 
-        // Handle OAuth tools separately since they don't require authenticated client
-        if (name === 'get_auth_url' || name === 'exchange_code_for_token') {
-          if (!this.oauthService) {
-            throw new Error('OAuth service not initialized');
-          }
-          
-          const handler = this.toolHandlers.get(name);
-          if (!handler) {
-            throw new Error(`OAuth tool handler not found: ${name}`);
-          }
-          
-          const result = await handler(args);
-          
-          const duration = Date.now() - startTime;
-          this.logger.info(`OAuth tool completed: ${name}`, {
-            operation: 'oauth_tool_complete',
-            tool: name,
-            duration,
-          });
-          
-          return result;
-        }
-
-        // For all other tools, check if client is authenticated
-        if (!this.oauthService || !(await this.oauthService.isAuthenticated())) {
-          this.logger.warn(`Tool call rejected - not authenticated: ${name}`, {
-            operation: 'tool_call_auth_required',
-            tool: name,
-          });
-          
-          return {
-            content: [
-              {
-                type: 'text',
-                text: 'Bitbucket client not authenticated. Please use get_auth_url and exchange_code_for_token first, or set BITBUCKET_ACCESS_TOKEN environment variable.',
-              },
-            ],
-            isError: true,
-          };
-        }
-
         // Find and execute the appropriate handler
         const handler = this.toolHandlers.get(name);
         if (!handler) {
@@ -530,7 +359,7 @@ class BitbucketMCPServer {
         }
 
         const result = await handler(args);
-        
+
         const duration = Date.now() - startTime;
         this.logger.info(`Tool completed: ${name}`, {
           operation: 'tool_complete',
@@ -580,13 +409,13 @@ class BitbucketMCPServer {
 
     const sanitized = { ...args };
     const sensitiveKeys = ['token', 'password', 'secret', 'key', 'authorization', 'code'];
-    
+
     for (const key of Object.keys(sanitized)) {
       if (sensitiveKeys.some(sensitive => key.toLowerCase().includes(sensitive))) {
         sanitized[key] = '[REDACTED]';
       }
     }
-    
+
     return sanitized;
   }
 
@@ -613,7 +442,7 @@ class BitbucketMCPServer {
 
       const transport = new StdioServerTransport();
       await this.server.connect(transport);
-      
+
       this.logger.info('Bitbucket MCP Server started successfully', {
         operation: 'server_start',
         transport: 'stdio',
@@ -627,19 +456,13 @@ class BitbucketMCPServer {
         });
 
         try {
-          // Stop modular web server
-          if (this.webServer) {
-            await this.webServer.stop();
-            this.logger.info('Modular web server stopped');
-          }
-
           // Perform cleanup
           const rateLimiter = await import('./rate-limiter.js').then(m => m.getRateLimiter());
           await rateLimiter.stop();
-          
+
           // Close logger and transports
           await loggerShutdown();
-          
+
           console.log('Server shutdown complete');
           process.exit(0);
         } catch (error) {

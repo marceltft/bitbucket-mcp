@@ -244,7 +244,7 @@ export class ErrorHandler {
       const { status, data } = error.response;
       
       if (status === 401) {
-        throw new AuthenticationError('Authentication failed. Please check your credentials or refresh your token.');
+        throw new AuthenticationError('Authentication failed. Please verify your token configuration in environment variables (BITBUCKET_API_TOKEN or BITBUCKET_REPOSITORY_ACCESS_TOKEN).');
       }
       
       if (status === 403) {

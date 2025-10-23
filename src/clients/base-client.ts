@@ -3,7 +3,7 @@
  *
  * This module provides the foundational HTTP client functionality that all
  * domain-specific clients inherit from. It handles common concerns like:
- * - OAuth 2.0 authentication and automatic token refresh
+ * - Token-based authentication (API Token or Repository Token)
  * - Request/response interceptors for logging and debugging
  * - Rate limiting to respect API quotas
  * - Error handling with retry logic
@@ -12,7 +12,7 @@
  */
 
 import axios, { AxiosInstance, AxiosResponse, AxiosError, AxiosRequestConfig } from 'axios';
-import { BitbucketOAuthService } from '../oauth-service.js';
+import { AuthService } from '../auth-service.js';
 import { getLogger } from '../logger.js';
 import { getErrorHandler } from '../error-handler.js';
 import { getRateLimiter } from '../rate-limiter.js';
@@ -60,8 +60,8 @@ export abstract class BaseClient {
   /** Axios HTTP client instance configured for Bitbucket API */
   protected client: AxiosInstance;
 
-  /** OAuth service for token management and authentication */
-  protected oauthService: BitbucketOAuthService;
+  /** Authentication service for token management */
+  protected authService: AuthService;
 
   /** Logger instance for API request/response tracking */
   protected logger = getLogger();
@@ -75,16 +75,16 @@ export abstract class BaseClient {
   /**
    * Creates a new base Bitbucket API client.
    *
-   * @param oauthService - OAuth service for handling authentication tokens
+   * @param authService - Authentication service for handling tokens
    */
-  constructor(oauthService: BitbucketOAuthService) {
-    this.oauthService = oauthService;
+  constructor(authService: AuthService) {
+    this.authService = authService;
     this.client = axios.create({
       baseURL: 'https://api.bitbucket.org/2.0',
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
-        'User-Agent': 'bitbucket-mcp/1.0.0',
+        'User-Agent': 'bitbucket-mcp/2.0.0',
       },
       timeout: 30000, // 30 second timeout
     });
@@ -101,11 +101,9 @@ export abstract class BaseClient {
     this.client.interceptors.request.use(
       async (config) => {
         try {
-          // Get valid access token (automatically refreshes if needed)
-          const token = await this.oauthService.getValidAccessToken();
-          if (token) {
-            config.headers.Authorization = `Bearer ${token}`;
-          }
+          // Get authentication header
+          const authHeader = this.authService.getAuthHeader();
+          config.headers.Authorization = authHeader.value;
 
           // Log API request
           this.logger.apiRequest(
@@ -119,9 +117,7 @@ export abstract class BaseClient {
 
           return config;
         } catch (error) {
-          // If we can't get a valid token, the request should still proceed
-          // The server will return 401 and we'll handle it in the response interceptor
-          this.logger.warn('Failed to get access token for request', {
+          this.logger.warn('Failed to get authentication header for request', {
             error: error instanceof Error ? error.message : 'Unknown error',
             url: config.url,
           });
@@ -134,7 +130,7 @@ export abstract class BaseClient {
       }
     );
 
-    // Response interceptor for error handling and token refresh
+    // Response interceptor for error handling
     this.client.interceptors.response.use(
       (response) => {
         // Log successful API response
@@ -149,38 +145,12 @@ export abstract class BaseClient {
       async (error: AxiosError) => {
         const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean };
 
-        // Handle 401 Unauthorized - token may be expired
-        if (error.response?.status === 401 && !originalRequest._retry) {
-          originalRequest._retry = true;
-
-          try {
-            this.logger.debug('Received 401, attempting token refresh', {
-              url: originalRequest.url,
-            });
-
-            // Try to refresh the token
-            const refreshedTokenInfo = await this.oauthService.refreshAccessToken();
-
-            // Update the original request with the new token
-            if (originalRequest.headers) {
-              originalRequest.headers.Authorization = `Bearer ${refreshedTokenInfo.accessToken}`;
-            }
-
-            this.logger.debug('Token refreshed, retrying request', {
-              url: originalRequest.url,
-            });
-
-            // Retry the original request
-            return this.client.request(originalRequest);
-          } catch (refreshError) {
-            this.logger.error('Token refresh failed', refreshError, {
-              url: originalRequest.url,
-            });
-
-            // If refresh fails, clear tokens and throw authentication error
-            await this.oauthService.clearTokens();
-            throw new AuthenticationError('Authentication failed. Please re-authenticate.');
-          }
+        // Handle 401 Unauthorized - invalid token
+        if (error.response?.status === 401) {
+          this.logger.error('Authentication failed - token is invalid', error, {
+            url: originalRequest.url,
+          });
+          throw new AuthenticationError('Authentication failed. Please check your token credentials.');
         }
 
         // Handle rate limiting from Bitbucket

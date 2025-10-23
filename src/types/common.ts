@@ -178,45 +178,18 @@ export type TokenData = z.infer<typeof TokenDataSchema>;
 // OAUTH CONFIGURATION SCHEMAS
 // =============================================================================
 
-/**
- * Basic OAuth configuration schema for Bitbucket.
- * Defines the minimum required OAuth client credentials.
- */
-export const BitbucketOAuthConfigSchema = z.object({
-  /** OAuth client ID from Bitbucket app registration */
-  clientId: z.string(),
-  /** OAuth client secret from Bitbucket app registration */
-  clientSecret: z.string(),
-  /** Optional pre-configured access token */
-  accessToken: z.string().optional(),
-  /** Optional pre-configured refresh token */
-  refreshToken: z.string().optional(),
-});
-
-/** Inferred TypeScript type for basic OAuth configuration */
-export type BitbucketOAuthConfig = z.infer<typeof BitbucketOAuthConfigSchema>;
-
-/**
- * Enhanced OAuth configuration schema with additional validation and token metadata.
- * Extends the basic schema with stricter validation and token expiration tracking.
- */
-export const EnhancedBitbucketOAuthConfigSchema = BitbucketOAuthConfigSchema.extend({
-  /** OAuth client ID (required, non-empty) */
-  clientId: z.string().min(1, 'Client ID is required'),
-  /** OAuth client secret (required, non-empty) */
-  clientSecret: z.string().min(1, 'Client secret is required'),
-  /** Optional access token for immediate authentication */
-  accessToken: z.string().optional(),
-  /** Optional refresh token for automatic token renewal */
-  refreshToken: z.string().optional(),
-  /** Optional token expiration timestamp */
-  expiresAt: z.number().optional(),
-  /** Token type (defaults to 'Bearer') */
-  tokenType: z.string().default('Bearer'),
-});
-
-/** Inferred TypeScript type for enhanced OAuth configuration */
-export type EnhancedBitbucketOAuthConfig = z.infer<typeof EnhancedBitbucketOAuthConfigSchema>;
+// NOTE: OAuth configuration schemas have been removed as part of v2.0
+// architecture simplification. Old schemas that were removed:
+// - BitbucketOAuthConfigSchema
+// - EnhancedBitbucketOAuthConfigSchema
+//
+// These have been replaced with token-based authentication in src/types.ts:
+// - AuthMethod enum
+// - ApiTokenAuth schema
+// - RepositoryTokenAuth schema
+// - AuthConfig discriminated union
+//
+// See src/types.ts for new authentication types.
 
 // =============================================================================
 // COMMON VALIDATION PATTERNS
