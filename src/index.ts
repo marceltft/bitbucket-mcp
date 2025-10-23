@@ -19,7 +19,15 @@
 
 // Load environment variables from .env file
 import dotenv from 'dotenv';
-dotenv.config();
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+// Get the directory of this file to locate .env
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const envPath = path.resolve(__dirname, '..', '.env');
+
+dotenv.config({ path: envPath });
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -34,7 +42,7 @@ import { validateAuthenticationToken } from './token-validator.js';
 import { createLogger, gracefulShutdown as loggerShutdown } from './logger.js';
 import { createErrorHandler } from './error-handler.js';
 import { createRateLimiter } from './rate-limiter.js';
-import { ConfigManager, getConfig } from './config.js';
+import { ConfigManager } from './config.js';
 import {
   WorkspaceTools,
   RepositoryTools,

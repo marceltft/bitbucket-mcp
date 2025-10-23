@@ -39,7 +39,7 @@ import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
  * });
  *
  * // Add a comment to an issue
- * const comment = await issueTools.addComment({
+ * const comment = await issueTools.addIssueComment({
  *   workspaceSlug: 'my-org',
  *   repoSlug: 'my-project',
  *   issueId: 123,
@@ -66,7 +66,7 @@ export class IssueTools extends BaseTool {
    * **Comment Management (5 tools):**
    * - list_comments: List comments for an issue with pagination
    * - get_comment: Get specific comment details and metadata
-   * - add_comment: Add new comments with markdown support
+   * - add_issue_comment: Add new comments to issues with markdown support
    * - update_comment: Edit existing comments (author permissions)
    * - delete_comment: Remove comments permanently
    *
@@ -470,7 +470,7 @@ export class IssueTools extends BaseTool {
         },
       },
       {
-        name: 'add_comment',
+        name: 'add_issue_comment',
         description: 'Add a new comment to an issue with markdown support',
         inputSchema: {
           type: 'object',
@@ -1083,7 +1083,7 @@ export class IssueTools extends BaseTool {
     });
 
     // Handler for adding new comments to issues
-    handlers.set('add_comment', async (args: {
+    handlers.set('add_issue_comment', async (args: {
       workspaceSlug: string;
       repoSlug: string;
       issueId: number;
@@ -1097,7 +1097,7 @@ export class IssueTools extends BaseTool {
 
         return this.createSuccessResponse(comment);
       } catch (error) {
-        return this.createErrorResponse(error, 'add_comment');
+        return this.createErrorResponse(error, 'add_issue_comment');
       }
     });
 
