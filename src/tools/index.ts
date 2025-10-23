@@ -16,18 +16,18 @@
  * ## Tool Categories
  *
  * Tools are organized into logical categories based on Bitbucket API domains:
- * - **Authentication**: OAuth 2.0 flows and token management
  * - **Workspace**: Organization-level operations and workspace management
  * - **Repository**: Repository CRUD operations and metadata management
  * - **Branch**: Git branch lifecycle and branch-specific operations
  * - **Pull Request**: Code review workflows and PR management
  * - **Commit**: Commit history, diffs, and commit-level operations
+ * - **Issue**: Issue tracking and project management
  *
  * ## Adding New Tool Categories
  *
  * To add a new tool category to the system:
  *
- * 1. **Create Tool Module**: Create a new file in `src/tools/` (e.g., `issue-tools.ts`)
+ * 1. **Create Tool Module**: Create a new file in `src/tools/` (e.g., `pipeline-tools.ts`)
  * 2. **Extend BaseTool**: Inherit from `BaseTool` for common functionality
  * 3. **Implement Tools**: Define MCP tool handlers using the `@tool` decorator pattern
  * 4. **Export Here**: Add the new tool class to this index file with JSDoc
@@ -44,17 +44,17 @@
  *
  * @example Adding a new tool category
  * ```typescript
- * // 1. Create src/tools/issue-tools.ts
- * export class IssueTools extends BaseTool {
- *   // Implement issue-related tools
+ * // 1. Create src/tools/pipeline-tools.ts
+ * export class PipelineTools extends BaseTool {
+ *   // Implement pipeline-related tools
  * }
  *
  * // 2. Add to this index.ts
- * export { IssueTools } from './issue-tools.js';
+ * export { PipelineTools } from './pipeline-tools.js';
  *
  * // 3. Register in src/index.ts
- * const issueTools = new IssueTools(bitbucketClient);
- * server.addToolHandler(issueTools);
+ * const pipelineTools = new PipelineTools(bitbucketClient);
+ * server.addToolHandler(pipelineTools);
  * ```
  *
  * @see {@link BaseTool} For the base tool implementation and common patterns
@@ -91,41 +91,6 @@
  * ```
  */
 export { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
-
-// =============================================================================
-// AUTHENTICATION & AUTHORIZATION
-// =============================================================================
-
-/**
- * OAuth 2.0 authentication tools for secure Bitbucket API access.
- *
- * Implements the complete OAuth 2.0 authorization code flow for Bitbucket,
- * providing secure token-based authentication without requiring users to
- * share their credentials. Handles token exchange, refresh, and error scenarios.
- *
- * **Available Tools:**
- * - `get_auth_url`: Generate OAuth authorization URL with proper scopes
- * - `exchange_code_for_token`: Exchange authorization code for access tokens
- *
- * **Security Features:**
- * - PKCE (Proof Key for Code Exchange) support for enhanced security
- * - Automatic token refresh handling
- * - Secure credential storage and management
- *
- * @example OAuth flow implementation
- * ```typescript
- * // 1. Get authorization URL
- * const authUrl = await oAuthTools.handleGetAuthUrl({
- *   scopes: ['repository', 'pullrequest:write']
- * });
- *
- * // 2. Exchange code for tokens
- * const tokens = await oAuthTools.handleExchangeCodeForToken({
- *   code: 'authorization_code_from_callback'
- * });
- * ```
- */
-export { OAuthTools } from './oauth-tools.js';
 
 // =============================================================================
 // WORKSPACE MANAGEMENT

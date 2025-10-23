@@ -15,7 +15,7 @@
  *
  */
 
-import { BitbucketOAuthService } from '../oauth-service.js';
+import { AuthService } from '../auth-service.js';
 import { getLogger } from '../logger.js';
 import { WorkspaceClient } from './workspace-client.js';
 import { RepositoryClient } from './repository-client.js';
@@ -75,19 +75,19 @@ export class BitbucketClient {
   /**
    * Creates a new Bitbucket API client facade.
    *
-   * Initializes all domain-specific clients with the shared OAuth service,
+   * Initializes all domain-specific clients with the shared authentication service,
    * ensuring consistent authentication and configuration across all operations.
    *
-   * @param oauthService - OAuth service for authentication and token management
+   * @param authService - Authentication service for token management
    */
-  constructor(oauthService: BitbucketOAuthService) {
-    // Initialize all domain clients with the shared OAuth service
-    this.workspaces = new WorkspaceClient(oauthService);
-    this.repositories = new RepositoryClient(oauthService);
-    this.branches = new BranchClient(oauthService);
-    this.pullRequests = new PullRequestClient(oauthService);
-    this.commits = new CommitClient(oauthService);
-    this.issues = new IssueClient(oauthService);
+  constructor(authService: AuthService) {
+    // Initialize all domain clients with the shared authentication service
+    this.workspaces = new WorkspaceClient(authService);
+    this.repositories = new RepositoryClient(authService);
+    this.branches = new BranchClient(authService);
+    this.pullRequests = new PullRequestClient(authService);
+    this.commits = new CommitClient(authService);
+    this.issues = new IssueClient(authService);
 
     this.logger.info('BitbucketClient initialized with domain-specific clients', {
       domains: ['workspaces', 'repositories', 'branches', 'pullRequests', 'commits', 'issues'],

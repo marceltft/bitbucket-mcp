@@ -1,11 +1,7 @@
 import pino from 'pino';
 import type { LoggingConfig } from './types.js';
-import { 
-  LogTransportManager, 
-  createLogEntry, 
-  formatErrorForLogging,
-  type LogEntry 
-} from './log-transport.js';
+import fs from 'fs';
+import path from 'path';
 
 /** Available log levels in order of severity */
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
@@ -24,21 +20,19 @@ interface LoggerConfig {
   logging?: LoggingConfig;
 }
 
-export { LogEntry, LogTransportManager };
-
 /**
- * Comprehensive logging system with multi-transport support.
+ * Simplified logging system with console and file output support.
  *
- * Provides structured logging with multiple output destinations including console,
- * file, WebSocket, and in-memory storage. Integrates with Pino for high-performance
- * logging while adding custom transport management.
+ * Provides structured logging with Pino for high-performance output.
+ * Supports multiple output destinations (console and file) without complex
+ * transport management.
  *
  * Features:
- * - Multiple output transports (console, file, WebSocket, memory)
+ * - Console logging with pretty formatting
+ * - File logging in JSON format
  * - Structured logging with metadata support
  * - Automatic sensitive data redaction
  * - Tool and operation-specific logging methods
- * - Real-time web viewer integration
  * - Performance-optimized non-blocking writes
  *
  * @example
@@ -49,7 +43,7 @@ export { LogEntry, LogTransportManager };
  *   logging: {
  *     enableConsoleLogging: true,
  *     enableFileLogging: true,
- *     enableLogViewer: true
+ *     logFilePath: './logs/app.log'
  *   }
  * });
  *
@@ -59,13 +53,47 @@ export { LogEntry, LogTransportManager };
  */
 class Logger {
   private logger: pino.Logger;
-  private transportManager?: LogTransportManager;
   private config: LoggerConfig;
+  private fileStream?: fs.WriteStream;
 
   constructor(config: LoggerConfig) {
     this.config = config;
-    
-    // Create the traditional Pino logger for backward compatibility
+
+    // Build transports array for Pino
+    const targets: pino.TransportTargetOptions[] = [];
+
+    // Console transport
+    if (config.logging?.enableConsoleLogging !== false) {
+      targets.push({
+        target: 'pino-pretty',
+        level: config.level,
+        options: {
+          colorize: true,
+          translateTime: 'HH:MM:ss',
+          ignore: 'pid,hostname',
+        },
+      });
+    }
+
+    // File transport
+    if (config.logging?.enableFileLogging && config.logging.logFilePath) {
+      // Ensure log directory exists
+      const logDir = path.dirname(config.logging.logFilePath);
+      if (!fs.existsSync(logDir)) {
+        fs.mkdirSync(logDir, { recursive: true });
+      }
+
+      targets.push({
+        target: 'pino/file',
+        level: config.level,
+        options: {
+          destination: config.logging.logFilePath,
+          mkdir: true,
+        },
+      });
+    }
+
+    // Create the Pino logger with transport
     this.logger = pino({
       level: config.level,
       base: {
@@ -85,41 +113,33 @@ class Logger {
           'authorization',
           'cookie',
           'encryptionKey',
+          'apiToken',
+          'repositoryToken',
         ],
         censor: '[REDACTED]',
       },
+      transport: targets.length > 0 ? {
+        targets,
+      } : undefined,
     });
-
-    // Initialize transport manager if logging config is provided
-    if (config.logging) {
-      this.transportManager = new LogTransportManager(config.logging, config.level);
-    }
   }
 
   error(message: string, error?: Error | unknown, meta?: Record<string, any>): void {
     const errorInfo = this.formatError(error);
     const combinedMeta = { ...meta, ...errorInfo };
-    
-    // Log via Pino (for backward compatibility)
     this.logger.error(combinedMeta, message);
-    
-    // Log via transport manager
-    this.writeToTransports('error', message, combinedMeta);
   }
 
   warn(message: string, meta?: Record<string, any>): void {
     this.logger.warn(meta, message);
-    this.writeToTransports('warn', message, meta);
   }
 
   info(message: string, meta?: Record<string, any>): void {
     this.logger.info(meta, message);
-    this.writeToTransports('info', message, meta);
   }
 
   debug(message: string, meta?: Record<string, any>): void {
     this.logger.debug(meta, message);
-    this.writeToTransports('debug', message, meta);
   }
 
   // Tool operation logging
@@ -193,40 +213,6 @@ class Logger {
     this.error('API error', error, meta);
   }
 
-  // OAuth operation logging
-  oauthStart(operation: string): void {
-    const meta = {
-      oauth: {
-        operation,
-        stage: 'start',
-      },
-    };
-    this.info(`OAuth operation started: ${operation}`, meta);
-  }
-
-  oauthSuccess(operation: string, meta?: Record<string, any>): void {
-    const combinedMeta = {
-      oauth: {
-        operation,
-        stage: 'success',
-      },
-      ...meta,
-    };
-    this.info(`OAuth operation completed: ${operation}`, combinedMeta);
-  }
-
-  oauthError(operation: string, error: Error | unknown): void {
-    const errorInfo = this.formatError(error);
-    const meta = {
-      oauth: {
-        operation,
-        stage: 'error',
-      },
-      ...errorInfo,
-    };
-    this.error(`OAuth operation failed: ${operation}`, error, meta);
-  }
-
   // Rate limiting logging
   rateLimitHit(toolName: string, retryAfter?: number): void {
     const meta = {
@@ -265,13 +251,13 @@ class Logger {
   private sanitizeParams(params: Record<string, any>): Record<string, any> {
     const sanitized = { ...params };
     const sensitiveKeys = ['token', 'password', 'secret', 'key', 'authorization'];
-    
+
     for (const key of Object.keys(sanitized)) {
       if (sensitiveKeys.some(sensitive => key.toLowerCase().includes(sensitive))) {
         sanitized[key] = '[REDACTED]';
       }
     }
-    
+
     return sanitized;
   }
 
@@ -287,49 +273,6 @@ class Logger {
     } catch {
       return url;
     }
-  }
-
-  /**
-   * Write log entry to transport manager if available.
-   */
-  private writeToTransports(level: string, message: string, meta?: Record<string, any>): void {
-    if (this.transportManager) {
-      const entry = createLogEntry(level, message, {
-        service: this.config.service,
-        ...meta,
-      });
-      this.transportManager.writeLog(entry);
-    }
-  }
-
-  /**
-   * Get the transport manager for external access.
-   */
-  getTransportManager(): LogTransportManager | undefined {
-    return this.transportManager;
-  }
-
-  /**
-   * Update logging configuration.
-   */
-  updateLoggingConfig(loggingConfig: LoggingConfig): void {
-    if (this.transportManager) {
-      this.transportManager.updateConfig(loggingConfig);
-    } else if (loggingConfig) {
-      // Create transport manager if it doesn't exist
-      this.transportManager = new LogTransportManager(loggingConfig, this.config.level);
-    }
-  }
-
-  /**
-   * Get logging system status.
-   */
-  getLoggingStatus(): Record<string, any> {
-    return {
-      level: this.config.level,
-      service: this.config.service,
-      transports: this.transportManager?.getStatus() || {},
-    };
   }
 
   // Create child logger with additional context
@@ -348,9 +291,10 @@ class Logger {
    * Close logger and cleanup resources.
    */
   async close(): Promise<void> {
-    if (this.transportManager) {
-      await this.transportManager.close();
+    if (this.fileStream) {
+      this.fileStream.end();
     }
+    await this.logger.flush();
   }
 }
 
@@ -367,13 +311,6 @@ export function getLogger(): Logger {
     throw new Error('Logger not initialized. Call createLogger() first.');
   }
   return globalLogger;
-}
-
-/**
- * Get the transport manager from the global logger.
- */
-export function getTransportManager(): LogTransportManager | undefined {
-  return globalLogger?.getTransportManager();
 }
 
 /**
