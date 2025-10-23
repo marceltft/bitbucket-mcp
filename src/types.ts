@@ -117,8 +117,17 @@ export class ValidationError extends Error {
 }
 
 /**
- * Error thrown when authentication fails or tokens are invalid.
- * Indicates that the user needs to re-authenticate or refresh tokens.
+ * Error thrown when authentication fails or credentials are invalid.
+ *
+ * Indicates problems with authentication including:
+ * - Invalid or malformed tokens
+ * - Missing required credentials
+ * - Expired or revoked tokens
+ * - Invalid token format
+ * - Authentication validation failures
+ *
+ * In v2.0, this replaces OAuth-related errors with token-based auth errors.
+ * Users need to verify their token configuration in environment variables.
  */
 export class AuthenticationError extends Error {
   constructor(message: string) {
