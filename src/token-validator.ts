@@ -9,6 +9,7 @@
 import axios, { AxiosError } from 'axios';
 import { AuthService } from './auth-service.js';
 import { getLogger } from './logger.js';
+import { AuthMethod } from './types.js';
 
 /**
  * Token validation result interface.
@@ -123,13 +124,27 @@ export class TokenValidator {
    * Gets the appropriate Bitbucket API endpoint for token validation.
    *
    * For API Token: Uses /user endpoint to validate user account
-   * For Repository Token: Uses /workspaces/{workspace} endpoint or /user
+   * For Repository Token: Uses /workspaces/{workspace} endpoint (repository-scoped tokens
+   * don't have access to /user endpoint, so we validate against workspace level)
    *
    * @private
    * @returns API endpoint path for validation
    */
   private getValidationEndpoint(): string {
-    // Both methods can use /user endpoint which requires valid authentication
+    const authMethod = this.authService.getAuthMethod();
+
+    if (authMethod === AuthMethod.REPOSITORY_TOKEN) {
+      // For repository tokens, validate against workspace endpoint instead of /user
+      // Repository tokens are scoped to a repository and don't have user-level access
+      const workspace = this.authService.getWorkspace();
+      if (workspace) {
+        return `/workspaces/${workspace}`;
+      }
+      // Fallback: Try /repositories endpoint if workspace not configured
+      return '/repositories';
+    }
+
+    // For API tokens, use /user endpoint which requires valid authentication
     // /user endpoint returns the authenticated user's info
     return '/user';
   }
