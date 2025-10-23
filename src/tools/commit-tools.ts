@@ -48,6 +48,7 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
 import { BitbucketClient } from '../clients/index.js';
+import { ToolCategory } from '../auth-capabilities.js';
 
 /**
  * Comprehensive Git commit management tools for Bitbucket repository analysis.
@@ -457,5 +458,14 @@ export class CommitTools extends BaseTool {
         },
       }
     );
+  }
+
+  /**
+   * Returns the tool category for this tool module.
+   *
+   * @returns ToolCategory.COMMIT indicating this module provides commit tools
+   */
+  getToolCategory(): ToolCategory {
+    return ToolCategory.COMMIT;
   }
 }

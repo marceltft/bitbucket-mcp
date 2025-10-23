@@ -1,5 +1,6 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
+import { ToolCategory } from '../auth-capabilities.js';
 
 /**
  * Repository management tools for comprehensive Bitbucket repository operations.
@@ -475,5 +476,14 @@ export class RepositoryTools extends BaseTool {
     });
 
     return handlers;
+  }
+
+  /**
+   * Returns the tool category for this tool module.
+   *
+   * @returns ToolCategory.REPOSITORY indicating this module provides repository tools
+   */
+  getToolCategory(): ToolCategory {
+    return ToolCategory.REPOSITORY;
   }
 }

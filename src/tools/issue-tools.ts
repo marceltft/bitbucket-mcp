@@ -1,5 +1,6 @@
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
+import { ToolCategory } from '../auth-capabilities.js';
 
 /**
  * Issue management tools for comprehensive Bitbucket Issues API operations.
@@ -1321,5 +1322,14 @@ export class IssueTools extends BaseTool {
     });
 
     return handlers;
+  }
+
+  /**
+   * Returns the tool category for this tool module.
+   *
+   * @returns ToolCategory.ISSUE indicating this module provides issue tools
+   */
+  getToolCategory(): ToolCategory {
+    return ToolCategory.ISSUE;
   }
 }

@@ -193,14 +193,14 @@ export enum AuthMethod {
 
 /**
  * API Token authentication configuration (v2.0).
- * Uses HTTP Basic Auth with username and API token (format: ATBBT...).
+ * Uses HTTP Basic Auth with username and API token.
  * API Tokens are user-account level tokens valid across all repositories.
  */
 export const ApiTokenAuthSchema = z.object({
   method: z.literal(AuthMethod.API_TOKEN),
   username: z.string().min(1, 'Username is required for API token authentication'),
   apiToken: z.string()
-    .regex(/^ATBBT[A-Za-z0-9_-]+$/, 'API token must start with ATBBT'),
+    .min(20, 'API token must be at least 20 characters long'),
   workspace: z.string().optional(),
 });
 

@@ -46,71 +46,64 @@ This is a Model Context Protocol (MCP) server that provides comprehensive integr
 The Bitbucket MCP Server provides Claude with comprehensive Bitbucket API capabilities:
 
 ### Core Capabilities
-- **OAuth 2.0 Authentication** - Secure token-based authentication
+- **Token-Based Authentication** - API Token or Repository Token authentication
 - **Workspace Management** - Organization-level operations
 - **Repository Operations** - Full CRUD repository management
 - **Branch Management** - Complete branch lifecycle and Git Flow support
 - **Pull Request Workflows** - Code review and collaboration
 - **Commit Analysis** - History, diffs, and patch generation
-- **Comment System** - Pull request discussions and reviews
+- **Issue Tracking** - Full issue lifecycle management
+- **Capability-Based Tool Filtering** - Dynamic tool availability based on authentication scope
 
 ## Architecture
 
 The server is built with modern TypeScript and follows a modular architecture:
 
 ### Core Infrastructure
-- **`src/index.ts`** - Main MCP server with tool orchestration
-- **`src/bitbucket-client.ts`** - HTTP API client for Bitbucket integration
-- **`src/oauth-service.ts`** - OAuth 2.0 authentication and token management
+- **`src/index.ts`** - Main MCP server with tool orchestration and capability filtering
+- **`src/auth-service.ts`** - Token-based authentication (API Token or Repository Token)
+- **`src/auth-capabilities.ts`** - Authentication capability detection and tool filtering
+- **`src/clients/index.ts`** - HTTP API client for Bitbucket integration
 - **`src/types.ts`** - TypeScript types and Zod validation schemas
 - **`src/config.ts`** - Configuration management
-- **`src/logger.ts`** - Structured logging system with multiple transports
-- **`src/token-storage.ts`** - Encrypted token storage
+- **`src/logger.ts`** - Structured logging system
 - **`src/rate-limiter.ts`** - API rate limiting and throttling
 - **`src/error-handler.ts`** - Centralized error handling
-
-### Web Interface
-- **`src/web-server.ts`** - Express web server for OAuth callbacks
-- **`src/web-oauth.ts`** - OAuth web endpoints and flows
-- **`src/web-log-viewer.ts`** - Web-based log viewer interface
-- **`src/web-interfaces.ts`** - Web interface type definitions
+- **`src/token-validator.ts`** - Authentication token validation
 
 ### Tool System Architecture
-- **`src/tools/base-tool.ts`** - Abstract base class for all tools
-- **`src/tools/oauth-tools.ts`** - OAuth authentication tools
+- **`src/tools/base-tool.ts`** - Abstract base class with capability requirements
 - **`src/tools/workspace-tools.ts`** - Workspace management
 - **`src/tools/repository-tools.ts`** - Repository CRUD operations
 - **`src/tools/branch-tools.ts`** - Branch management and Git Flow
 - **`src/tools/pull-request-tools.ts`** - PR workflows and reviews
 - **`src/tools/commit-tools.ts`** - Commit history and analysis
+- **`src/tools/issue-tools.ts`** - Issue tracking and management
 - **`src/tools/index.ts`** - Centralized tool exports and documentation
 
 ### Key Features
-1. **OAuth 2.0 Security** - Industry-standard authentication with automatic token refresh
-2. **Type Safety** - Full TypeScript implementation with Zod validation
-3. **Modular Design** - Extensible tool system with clean separation of concerns
-4. **Comprehensive Error Handling** - Robust error management across all operations
-5. **Rate Limiting** - Built-in API throttling to respect Bitbucket limits
-6. **Structured Logging** - Multi-transport logging with web viewer
-7. **Encrypted Storage** - Secure token storage with encryption
+1. **Token-Based Authentication** - Support for API Token and Repository Token methods
+2. **Capability-Based Tool Filtering** - Dynamic tool availability based on authentication scope
+3. **Type Safety** - Full TypeScript implementation with Zod validation
+4. **Modular Design** - Extensible tool system with clean separation of concerns
+5. **Comprehensive Error Handling** - Robust error management across all operations
+6. **Rate Limiting** - Built-in API throttling to respect Bitbucket limits
+7. **Structured Logging** - Comprehensive logging for monitoring and debugging
 
-## Available Tools (26 Total)
-
-### OAuth Authentication (2 tools)
-- **`get_auth_url`** - Generate OAuth authorization URL with proper scopes
-- **`exchange_code_for_token`** - Exchange authorization code for access tokens
+## Available Tools
 
 ### Workspace Management (2 tools)
 - **`list_workspaces`** - List all accessible workspaces
 - **`get_workspace`** - Get detailed workspace information
 
-### Repository Management (4 tools)
+### Repository Management (5 tools)
 - **`list_repositories`** - List repositories in a workspace
 - **`get_repository`** - Get detailed repository information
 - **`create_repository`** - Create new repositories with privacy settings
+- **`update_repository`** - Update repository settings and metadata
 - **`delete_repository`** - Delete repositories (use with caution)
 
-### Branch Management (6 tools)
+### Branch Management (7 tools)
 - **`list_branches`** - List all branches with commit information
 - **`get_branch`** - Get detailed branch information
 - **`create_branch`** - Create new branches from existing branches
@@ -119,7 +112,7 @@ The server is built with modern TypeScript and follows a modular architecture:
 - **`get_branch_permissions`** - Get branch protection rules and restrictions
 - **`get_default_reviewers`** - View automatic reviewer assignments
 
-### Pull Request Operations (8 tools)
+### Pull Request Operations (9 tools)
 - **`list_pull_requests`** - List PRs with state filtering (OPEN, MERGED, DECLINED, SUPERSEDED)
 - **`get_pull_request`** - Get detailed PR information and metadata
 - **`create_pull_request`** - Create new pull requests between branches
@@ -136,6 +129,15 @@ The server is built with modern TypeScript and follows a modular architecture:
 - **`get_commit_diff`** - Generate diffs showing commit changes
 - **`get_commit_patch`** - Generate Git-compatible patches
 
+### Issue Tracking (21 tools)
+- **Issue CRUD**: `list_issues`, `get_issue`, `create_issue`, `update_issue`, `delete_issue`
+- **Issue Search**: `search_issues`, `get_issue_changes`, `get_issue_watchers`
+- **Comments**: `list_comments`, `get_comment`, `add_comment`, `update_comment`, `delete_comment`
+- **Issue Actions**: `assign_issue`, `vote_issue`, `watch_issue`
+- **Metadata**: `list_components`, `get_component`, `list_milestones`, `get_milestone`, `list_versions`, `get_version`
+
+> **Note**: Issue tools require API Token authentication. Repository tokens do not have access to issue tracking.
+
 ## Development Environment
 
 ### Requirements
@@ -145,13 +147,13 @@ The server is built with modern TypeScript and follows a modular architecture:
 
 ### Key Dependencies
 - `@modelcontextprotocol/sdk` - Official MCP SDK
-- `axios` - HTTP client for API requests
-- `zod` - Runtime type validation
-- `simple-oauth2` - OAuth 2.0 implementation
-- `winston` / `pino` - Structured logging
-- `express` - Web server for OAuth callbacks
-- `crypto-js` - Encryption for token storage
-- `bottleneck` - Rate limiting
+- `axios` - HTTP client for Bitbucket API requests
+- `zod` - Runtime type validation and schema validation
+- `pino` - Structured logging with high performance
+- `pino-pretty` - Pretty-printed console output for development
+- `winston` - Additional logging support
+- `bottleneck` - Rate limiting and throttling for API requests
+- `dotenv` - Environment variable management for local development
 
 ### Available Scripts
 ```bash
@@ -164,57 +166,90 @@ npm test           # Run Jest tests
 
 ## Configuration
 
-### Required Environment Variables
-```bash
-BITBUCKET_CLIENT_ID=your_oauth_client_id
-BITBUCKET_CLIENT_SECRET=your_oauth_client_secret
+### Environment Variables
+
+Environment variables should be set in your MCP server configuration, not in `.env`. The `.env` file is provided for local development only and should not be used in production.
+
+#### Authentication (Choose one method)
+
+**Method 1: API Token Authentication (username + token)**
+```
+BITBUCKET_USERNAME=your_bitbucket_username
+BITBUCKET_API_TOKEN=<your_api_token>
 ```
 
-### Optional Environment Variables
-```bash
-# Authentication
-BITBUCKET_ACCESS_TOKEN=pre_obtained_token
-BITBUCKET_REFRESH_TOKEN=refresh_token
+**Method 2: Repository Token Authentication**
+```
+BITBUCKET_REPOSITORY_ACCESS_TOKEN=<your_repo_token>
+```
 
-# Server Configuration
-MCP_SERVER_PORT=8081
-NODE_ENV=development
+#### Optional Configuration
 
-# Logging Configuration
+```
+# Server & Logging
 LOG_LEVEL=info
-ENABLE_LOG_VIEWER=true
-ENABLE_CONSOLE_LOGGING=false
-ENABLE_FILE_LOGGING=false
-LOG_FILE_PATH=./logs/bitbucket-mcp.log
-LOG_VIEWER_MAX_ENTRIES=1000
-ENABLE_STRUCTURED_LOGGING=true
+NODE_ENV=production
 
-# Security
-TOKEN_ENCRYPTION_KEY=secure_key_for_token_storage
-TOKEN_STORAGE_FILE_PATH=.claude/tokens.enc
+# Optional defaults
+BITBUCKET_WORKSPACE=your_workspace_slug
 ```
 
-### OAuth Consumer Setup
-1. Go to **Bitbucket Settings** → **OAuth** → **Add consumer**
-2. Set callback URL to `http://localhost:8080/callback`
-3. Grant required permissions: `Repositories (Read/Write)`, `Pull requests (Read/Write)`
-4. Copy the generated Client ID and Secret to environment variables
+### Authentication Methods
 
-## Authentication Method
+The server supports two authentication methods:
 
-This implementation uses **OAuth 2.0** for secure authentication, providing:
+**1. API Token (username + token)**
+- User-account level access
+- Can access all workspaces and repositories the user has permission to
+- Access to all tool categories (workspace, repository, branch, PR, commit, issue)
+- Recommended for full-featured integration
 
-- Fine-grained permission scopes
-- Secure token-based authentication
-- Automatic token refresh capabilities
-- Industry-standard security practices
-- No need to store passwords or app passwords
+**2. Repository Token**
+- Single repository access only
+- Limited to the specific repository it was created for
+- Access to repository, branch, PR, and commit tools only
+- Cannot access workspace management or issue tools
+- Recommended for single-repository automation
 
-### Authentication Flow
-1. Use `get_auth_url` to generate authorization URL
-2. Visit URL and authorize the application in browser
-3. Use `exchange_code_for_token` with the callback code
-4. Server automatically handles token refresh when needed
+### Token Configuration
+
+1. **Create API Token** (for API Token authentication):
+   - Go to Bitbucket → Personal Settings → App passwords
+   - Create new app password with permissions: Repositories (Read/Write), Pull requests (Read/Write)
+   - Format: `BITBUCKET_USERNAME=username` and `BITBUCKET_API_TOKEN=<your_token>`
+
+2. **Create Repository Token** (for Repository Token authentication):
+   - Go to Bitbucket → Repository → Settings → App Passwords
+   - Create new app password limited to that repository
+   - Format: `BITBUCKET_REPOSITORY_ACCESS_TOKEN=<token>`
+
+### MCP Server Configuration
+
+Add this to your Claude MCP configuration file (`.claude/mcp.json` or similar):
+
+```json
+{
+  "mcpServers": {
+    "bitbucket": {
+      "command": "node",
+      "args": ["path/to/bitbucket-mcp/dist/index.js"],
+      "env": {
+        "BITBUCKET_USERNAME": "your_username",
+        "BITBUCKET_API_TOKEN": "your_api_token",
+        "LOG_LEVEL": "info",
+        "NODE_ENV": "production"
+      }
+    }
+  }
+}
+```
+
+### Tool Availability by Authentication Method
+
+The server intelligently filters which tools are available based on your authentication method:
+
+- **API Token**: All 26+ tools available
+- **Repository Token**: Only repository, branch, PR, and commit tools available
 
 ## Git Workflow Guidelines
 
@@ -344,9 +379,9 @@ await getCommitPatch("gohcl", "bitbucket-mcp", "abc123def456");
 The server integrates with Bitbucket Cloud REST API v2.0:
 
 - **Base URL**: `https://api.bitbucket.org/2.0`
-- **Authentication**: OAuth 2.0 Bearer tokens
-- **Rate Limiting**: Built-in throttling and backoff
-- **Error Handling**: Comprehensive HTTP error management
+- **Authentication**: API Token (HTTP Basic Auth) or Repository Token (Bearer token)
+- **Rate Limiting**: Built-in throttling and backoff using token bucket algorithm
+- **Error Handling**: Comprehensive HTTP error management with retry logic
 
 ## Planning and Architecture
 
@@ -370,30 +405,33 @@ For designing, implementing, or enhancing MCP servers that integrate with third-
 
 ## Security Notes
 
-- **OAuth 2.0 Authentication**: Industry-standard secure authentication
-- **Encrypted Token Storage**: Tokens stored encrypted in `.claude/tokens.enc`
-- **No Password Storage**: OAuth eliminates need for password management
+- **Token-Based Authentication**: Supports API Token and Repository Token methods
+- **No Token Storage**: Tokens are configured via environment variables, not persisted
+- **No Password Storage**: Never store or transmit Bitbucket passwords
+- **MCP Configuration**: Set authentication credentials in MCP server configuration, not `.env`
+- **Environment Variables**: For local development only - use MCP config for production
 - **Private Repository**: Workspace-only access with no public forks
-- **Environment Variables**: Sensitive configuration via environment variables
-- **Rate Limiting**: Prevents API abuse and respects Bitbucket limits
+- **Capability-Based Access**: Tools are filtered based on authentication scope
+- **Rate Limiting**: Built-in throttling prevents API abuse and respects Bitbucket limits
 
 ## Recent Development Activity
 
-- **Latest Feature**: Comprehensive commit management tools (PR #4)
-- **Recent Enhancement**: Advanced logging system with web viewer (PR #3)
-- **Active Development**: Branch on `develop` with recent commit tool integration
-- **Current State**: All major tool categories implemented and functional
+- **Latest Feature**: Capability-based tool filtering based on authentication method
+- **Recent Enhancement**: Migration from OAuth 2.0 to token-based authentication (v2.0)
+- **Latest Addition**: Issue tracking tools with comprehensive project management
+- **Current State**: All tool categories implemented with intelligent capability filtering
+- **Next Phase**: Publishing to npm with bin configuration for easy installation
 
 ## Future Enhancement Opportunities
 
 Potential areas for expansion:
-- **Issue Tracking Integration** - Bitbucket Issues API
-- **Pipeline/Build Status** - CI/CD pipeline monitoring
-- **Webhook Management** - Event subscription and handling
-- **File Content Operations** - Read, write, and diff file contents
-- **Advanced Search** - Repository and code search capabilities
-- **Team Management** - User and permission management
-- **Repository Settings** - Advanced repository configuration
+- **Pipeline/Build Status** - CI/CD pipeline monitoring and build logs
+- **Webhook Management** - Event subscription and webhook handling
+- **File Content Operations** - Read, write, and diff file contents directly
+- **Advanced Search** - Repository-wide and code search capabilities
+- **Team Management** - User and permission management for workspaces
+- **Repository Settings** - Advanced configuration and security settings
+- **Deployment Integration** - Track and manage deployments
 
 ## Important Reminders
 
@@ -403,4 +441,5 @@ Potential areas for expansion:
 - **Target branch for PRs**: `develop` (unless hotfix to `master`)
 - **Follow Git Flow**: Use proper branch prefixes and workflow
 
-This server provides a comprehensive foundation for Bitbucket integration with full OAuth 2.0 support and can be extended based on specific workflow requirements.
+This server provides a comprehensive foundation for Bitbucket integration with token-based authentication, capability-based tool filtering, and full issue tracking support. It can be extended based on specific workflow requirements and is ready for npm distribution.
+- App passwords has been replaced by API tokens.
