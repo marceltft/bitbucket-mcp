@@ -28,16 +28,12 @@ import { z } from 'zod';
  * Defines options for multiple output destinations and logging behavior.
  */
 export const LoggingConfigSchema = z.object({
-  /** Enable real-time web log viewer */
-  enableLogViewer: z.boolean().default(true),
   /** Enable console logging output */
   enableConsoleLogging: z.boolean().default(true),
   /** Enable file logging output */
   enableFileLogging: z.boolean().default(false),
   /** Path for log file when file logging is enabled */
   logFilePath: z.string().default('./logs/bitbucket-mcp.log'),
-  /** Maximum number of log entries to keep in memory for web viewer */
-  logViewerMaxEntries: z.number().int().min(10).default(1000),
   /** Enable structured logging with additional metadata */
   enableStructuredLogging: z.boolean().default(true),
 });
@@ -52,8 +48,8 @@ export type LoggingConfig = z.infer<typeof LoggingConfigSchema>;
 export const ServerConfigSchema = z.object({
   /** Application version (loaded dynamically from package.json) */
   version: z.string().default('unknown'),
-  /** Server port number (1-65535) */
-  port: z.number().int().min(1).max(65535).default(3000),
+  /** Note: port field removed in v2.0 (no persistent web server) */
+  port: z.number().int().min(1).max(65535).default(8080).optional().readonly(), // Legacy field, ignored
   /** Logging level for server operations */
   logLevel: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
   /** Logging configuration for multiple output destinations */
@@ -71,13 +67,8 @@ export const ServerConfigSchema = z.object({
     /** Reservoir refresh interval in milliseconds - how often tokens are replenished */
     reservoirRefreshInterval: z.number().int().min(1000).default(60000),
   }).default({}),
-  /** Optional encrypted token storage configuration */
-  tokenStorage: z.object({
-    /** Encryption key (minimum 32 characters for security) */
-    encryptionKey: z.string().min(32, 'Encryption key must be at least 32 characters'),
-    /** File path for encrypted token storage */
-    filePath: z.string().default('./tokens.enc'),
-  }).optional(),
+  /** Note: tokenStorage field removed in v2.0 (no encrypted token persistence needed) */
+  // Old field removed - v2.0 uses environment variables for authentication tokens
   /** Pull request configuration options */
   pullRequest: z.object({
     /** Automatically close source branch when PR is merged (default: true) */
