@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.1.2] - 2025-10-24
+
+### 📦 Release
+
+**NPM Publishing Setup**
+
+- Changed package name to scoped package: `@gohcltech/bitbucket-mcp`
+- Updated .npmignore to exclude development files
+- Ready for npm distribution
+
+**Installation:**
+```bash
+npm install -g @gohcltech/bitbucket-mcp
+```
+
+---
+
 ## [2.1.1] - 2025-10-24
 
 ### 🐛 Bug Fixes
