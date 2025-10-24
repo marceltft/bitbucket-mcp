@@ -6,14 +6,14 @@
  */
 
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
-import { ConsolidatedBaseTool } from '../consolidated-base-tool.js';
-import { ToolHandler, ToolResponse } from '../base-tool.js';
-import { ToolCategory } from '../../auth-capabilities.js';
+import { ConsolidatedBaseTool } from './consolidated-base-tool.js';
+import { ToolHandler, ToolResponse } from './base-tool.js';
+import { ToolCategory } from '../auth-capabilities.js';
 import {
   RepositoryAction,
   ManageRepositoriesArgsSchema,
-} from '../../types/consolidated-tools.js';
-import { validateWithSchemaOrThrow, validateRequired } from '../../utils/index.js';
+} from '../types/consolidated-tools.js';
+import { validateWithSchemaOrThrow, validateRequired } from '../utils/index.js';
 
 /**
  * Consolidated repository management tool for v2.1.

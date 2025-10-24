@@ -123,7 +123,7 @@ export { ConsolidatedBaseTool } from './consolidated-base-tool.js';
  * - `list`: List all accessible workspaces
  * - `get`: Get detailed workspace information
  */
-export { ManageWorkspacesTool } from './consolidated/workspace-tools.js';
+export { ManageWorkspacesTool } from './workspace-tools.js';
 
 /**
  * Consolidated commit management tool (v2.1).
@@ -144,7 +144,7 @@ export { ManageWorkspacesTool } from './consolidated/workspace-tools.js';
  * - `get_diff`: Get commit diff showing changes
  * - `get_patch`: Generate Git-compatible patch
  */
-export { QueryCommitsTool } from './consolidated/commit-tools.js';
+export { QueryCommitsTool } from './commit-tools.js';
 
 /**
  * Consolidated repository management tool (v2.1).
@@ -167,7 +167,7 @@ export { QueryCommitsTool } from './consolidated/commit-tools.js';
  * - `update`: Update repository settings
  * - `delete`: Delete a repository
  */
-export { ManageRepositoriesTool } from './consolidated/repository-tools.js';
+export { ManageRepositoriesTool } from './repository-tools.js';
 
 /**
  * Consolidated branch management tool (v2.1).
@@ -194,7 +194,7 @@ export { ManageRepositoriesTool } from './consolidated/repository-tools.js';
  * - `get_permissions`: Get branch protection rules
  * - `get_reviewers`: Get automatic reviewer assignments
  */
-export { ManageBranchesTool } from './consolidated/branch-tools.js';
+export { ManageBranchesTool } from './branch-tools.js';
 
 /**
  * Consolidated pull request management tool (v2.1).
@@ -226,7 +226,7 @@ export { ManageBranchesTool } from './consolidated/branch-tools.js';
  * - `list_comments`: Get all comments for a pull request
  * - `add_comment`: Add a comment to a pull request
  */
-export { ManagePullRequestsTool } from './consolidated/pull-request-tools.js';
+export { ManagePullRequestsTool } from './pull-request-tools.js';
 
 /**
  * Consolidated issue management tool (v2.1).
@@ -279,7 +279,7 @@ export { ManagePullRequestsTool } from './consolidated/pull-request-tools.js';
  * - `list_versions`: List all versions
  * - `get_version`: Get version details
  */
-export { ManageIssuesTool } from './consolidated/issue-tools.js';
+export { ManageIssuesTool } from './issue-tools.js';
 
 // =============================================================================
 // ALIAS EXPORTS: V2.1 SHORT NAMES
@@ -289,37 +289,37 @@ export { ManageIssuesTool } from './consolidated/issue-tools.js';
  * Workspace management tool (v2.1 short name).
  * Alias for: ManageWorkspacesTool
  */
-export { ManageWorkspacesTool as WorkspaceTool } from './consolidated/workspace-tools.js';
+export { ManageWorkspacesTool as WorkspaceTool } from './workspace-tools.js';
 
 /**
  * Repository management tool (v2.1 short name).
  * Alias for: ManageRepositoriesTool
  */
-export { ManageRepositoriesTool as RepoTool } from './consolidated/repository-tools.js';
+export { ManageRepositoriesTool as RepoTool } from './repository-tools.js';
 
 /**
  * Branch management tool (v2.1 short name).
  * Includes branch operations and branch configuration.
  * Alias for: ManageBranchesTool
  */
-export { ManageBranchesTool as BranchTool } from './consolidated/branch-tools.js';
+export { ManageBranchesTool as BranchTool } from './branch-tools.js';
 
 /**
  * Commit management tool (v2.1 short name).
  * Alias for: QueryCommitsTool
  */
-export { QueryCommitsTool as CommitTool } from './consolidated/commit-tools.js';
+export { QueryCommitsTool as CommitTool } from './commit-tools.js';
 
 /**
  * Pull request management tool (v2.1 short name).
  * Includes PR operations and PR comments.
  * Alias for: ManagePullRequestsTool
  */
-export { ManagePullRequestsTool as PrTool } from './consolidated/pull-request-tools.js';
+export { ManagePullRequestsTool as PrTool } from './pull-request-tools.js';
 
 /**
  * Issue management tool (v2.1 short name).
  * Includes issues, issue comments, and issue metadata.
  * Alias for: ManageIssuesTool
  */
-export { ManageIssuesTool as IssueTool } from './consolidated/issue-tools.js';
+export { ManageIssuesTool as IssueTool } from './issue-tools.js';
