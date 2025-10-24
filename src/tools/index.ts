@@ -479,3 +479,63 @@ export { QueryCommitsTool } from './consolidated/commit-tools.js';
  * - `get_reviewers`: Get automatic reviewer assignments
  */
 export { GetBranchConfigTool } from './consolidated/branch-config-tools.js';
+
+/**
+ * Consolidated repository management tool (v2.1).
+ *
+ * Combines list_repositories, get_repository, create_repository, update_repository,
+ * and delete_repository into a single manage_repositories tool with action-based
+ * routing. Provides comprehensive repository lifecycle management.
+ *
+ * **Replaces v2.0 tools:**
+ * - list_repositories
+ * - get_repository
+ * - create_repository
+ * - update_repository
+ * - delete_repository
+ *
+ * **Actions:**
+ * - `list`: List repositories in a workspace
+ * - `get`: Get detailed repository information
+ * - `create`: Create a new repository
+ * - `update`: Update repository settings
+ * - `delete`: Delete a repository
+ */
+export { ManageRepositoriesTool } from './consolidated/repository-tools.js';
+
+/**
+ * Consolidated branch management tool (v2.1).
+ *
+ * Combines list_branches, get_branch, create_branch, and delete_branch
+ * into a single manage_branches tool with action-based routing. Provides
+ * complete branch lifecycle management.
+ *
+ * **Replaces v2.0 tools:**
+ * - list_branches
+ * - get_branch
+ * - create_branch
+ * - delete_branch
+ *
+ * **Actions:**
+ * - `list`: List all branches in a repository
+ * - `get`: Get detailed branch information
+ * - `create`: Create a new branch
+ * - `delete`: Delete a branch
+ */
+export { ManageBranchesTool } from './consolidated/branch-tools.js';
+
+/**
+ * Consolidated pull request comment management tool (v2.1).
+ *
+ * Combines add_comment and get_comments into a single manage_pr_comments
+ * tool with action-based routing. Provides PR comment discussion management.
+ *
+ * **Replaces v2.0 tools:**
+ * - add_comment
+ * - get_comments
+ *
+ * **Actions:**
+ * - `list`: Get all comments for a pull request
+ * - `add`: Add a comment to a pull request
+ */
+export { ManagePRCommentsTool } from './consolidated/pr-comment-tools.js';
