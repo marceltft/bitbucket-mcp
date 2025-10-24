@@ -555,12 +555,17 @@ export class ManagePullRequestsTool extends ConsolidatedBaseTool<PullRequestActi
 
         const typedArgs = args as Record<string, string | number>;
 
-        // Add comment
+        // Add comment with proper payload format
         const comment = await this.client.addComment(
           typedArgs.workspaceSlug as string,
           typedArgs.repoSlug as string,
           typedArgs.pullRequestId as number,
-          typedArgs.content as string
+          {
+            content: {
+              raw: typedArgs.content as string,
+              markup: 'markdown'
+            }
+          }
         );
 
         return comment;
