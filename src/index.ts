@@ -45,12 +45,12 @@ import { createErrorHandler } from './error-handler.js';
 import { createRateLimiter } from './rate-limiter.js';
 import { ConfigManager } from './config.js';
 import {
-  WorkspaceTools,
-  RepositoryTools,
-  BranchTools,
-  PullRequestTools,
-  CommitTools,
-  IssueTools,
+  ManageWorkspacesTool,
+  ManageRepositoriesTool,
+  ManageBranchesTool,
+  ManagePullRequestsTool,
+  QueryCommitsTool,
+  ManageIssuesTool,
   BaseTool,
   ToolHandler,
 } from './tools/index.js';
@@ -286,12 +286,12 @@ class BitbucketMCPServer {
 
     // Initialize all tool modules
     const allToolModules = [
-      new WorkspaceTools(this.bitbucketClient),
-      new RepositoryTools(this.bitbucketClient),
-      new BranchTools(this.bitbucketClient),
-      new PullRequestTools(this.bitbucketClient),
-      new CommitTools(this.bitbucketClient),
-      new IssueTools(this.bitbucketClient),
+      new ManageWorkspacesTool(this.bitbucketClient),
+      new ManageRepositoriesTool(this.bitbucketClient),
+      new ManageBranchesTool(this.bitbucketClient),
+      new ManagePullRequestsTool(this.bitbucketClient),
+      new QueryCommitsTool(this.bitbucketClient),
+      new ManageIssuesTool(this.bitbucketClient),
     ];
 
     // Filter tool modules based on authentication capabilities
