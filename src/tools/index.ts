@@ -407,3 +407,75 @@ export { CommitTools } from './commit-tools.js';
  * ```
  */
 export { IssueTools } from './issue-tools.js';
+
+// =============================================================================
+// CONSOLIDATED TOOLS (v2.1)
+// =============================================================================
+
+/**
+ * Consolidated tool base class for v2.1 action-based routing.
+ *
+ * Abstract base class providing the foundation for consolidated tools that use
+ * action-based routing to group multiple related operations into a single tool.
+ * Extends BaseTool with action-specific validation and handler routing.
+ *
+ * @see {@link ConsolidatedBaseTool} For detailed implementation and usage patterns
+ */
+export { ConsolidatedBaseTool } from './consolidated-base-tool.js';
+
+/**
+ * Consolidated workspace management tool (v2.1).
+ *
+ * Combines list_workspaces and get_workspace into a single manage_workspaces
+ * tool with action-based routing. Provides workspace discovery and detailed
+ * workspace information retrieval.
+ *
+ * **Replaces v2.0 tools:**
+ * - list_workspaces
+ * - get_workspace
+ *
+ * **Actions:**
+ * - `list`: List all accessible workspaces
+ * - `get`: Get detailed workspace information
+ */
+export { ManageWorkspacesTool } from './consolidated/workspace-tools.js';
+
+/**
+ * Consolidated commit management tool (v2.1).
+ *
+ * Combines list_commits, get_commit, get_commit_diff, and get_commit_patch
+ * into a single query_commits tool with action-based routing. Provides
+ * comprehensive commit querying and analysis capabilities.
+ *
+ * **Replaces v2.0 tools:**
+ * - list_commits
+ * - get_commit
+ * - get_commit_diff
+ * - get_commit_patch
+ *
+ * **Actions:**
+ * - `list`: List commits with optional filtering
+ * - `get`: Get detailed commit information
+ * - `get_diff`: Get commit diff showing changes
+ * - `get_patch`: Generate Git-compatible patch
+ */
+export { QueryCommitsTool } from './consolidated/commit-tools.js';
+
+/**
+ * Consolidated branch configuration tool (v2.1).
+ *
+ * Combines get_branching_model, get_branch_permissions, and get_default_reviewers
+ * into a single get_branch_config tool with action-based routing. Provides
+ * read-only access to branch configuration settings.
+ *
+ * **Replaces v2.0 tools:**
+ * - get_branching_model
+ * - get_branch_permissions
+ * - get_default_reviewers
+ *
+ * **Actions (all read-only):**
+ * - `get_model`: Get branching model configuration
+ * - `get_permissions`: Get branch protection rules
+ * - `get_reviewers`: Get automatic reviewer assignments
+ */
+export { GetBranchConfigTool } from './consolidated/branch-config-tools.js';
