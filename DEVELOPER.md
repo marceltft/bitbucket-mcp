@@ -1,7 +1,7 @@
 # Bitbucket MCP Server - Developer Documentation
 
-> **Version:** 2.0
-> **Last Updated:** October 23, 2025
+> **Version:** 2.1
+> **Last Updated:** October 24, 2025
 > **Target Audience:** Developers contributing to or extending the Bitbucket MCP Server
 
 This comprehensive guide covers the architecture, development workflow, and best practices for working with the Bitbucket MCP Server codebase.
@@ -30,18 +30,26 @@ This comprehensive guide covers the architecture, development workflow, and best
 
 ## 1. Project Architecture Overview
 
-### 1.1 v2.0 Architecture
+### 1.1 v2.1 Consolidated Architecture
 
-The Bitbucket MCP Server v2.0 uses a **simplified token-based authentication architecture** without OAuth flows:
+The Bitbucket MCP Server v2.1 uses a **consolidated action-based tool architecture** with token-based authentication. This evolution from v2.0 significantly reduces tool count while maintaining full API coverage through action-based routing within consolidated tools.
+
+**Key Improvements in v2.1:**
+- **26+ individual tools → 6 consolidated tools** (77% reduction in tool count)
+- **Action-based routing** for related operations within domains
+- **Type-safe discriminated unions** for action parameters with Zod validation
+- **Improved discoverability** through semantic tool grouping
+- **Simplified tool management** with ConsolidatedBaseTool pattern
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                     Bitbucket MCP Server v2.0                   │
+│                 Bitbucket MCP Server v2.1                       │
+│               Consolidated Action-Based Architecture            │
 │                                                                 │
 │  ┌───────────────────────────────────────────────────────────┐ │
 │  │                    MCP Server (index.ts)                   │ │
 │  │  - Request routing and lifecycle management               │ │
-│  │  - Tool module orchestration                              │ │
+│  │  - Consolidated tool orchestration (6 tools)              │ │
 │  │  - Server initialization and shutdown                     │ │
 │  └────────────────┬──────────────────────────────────────────┘ │
 │                   │                                             │
@@ -67,6 +75,7 @@ The Bitbucket MCP Server v2.0 uses a **simplified token-based authentication arc
 │                                                                 │
 │  ┌───────────────────────────────────────────────────────────┐ │
 │  │                 Bitbucket API Clients                      │ │
+│  │              (Unchanged from v2.0)                         │ │
 │  │                                                            │ │
 │  │  ┌──────────────┐  ┌────────────┐  ┌──────────────────┐  │ │
 │  │  │ Base Client  │  │  Workspace │  │   Repository     │  │ │
@@ -96,35 +105,56 @@ The Bitbucket MCP Server v2.0 uses a **simplified token-based authentication arc
 │  └────────────────────────────────────────────────────────────┘ │
 │                                                                 │
 │  ┌───────────────────────────────────────────────────────────┐ │
-│  │                   MCP Tool Modules                         │ │
-│  │                  (extend BaseTool)                         │ │
+│  │          Consolidated MCP Tools (v2.1 - 6 tools)          │ │
+│  │          (extend ConsolidatedBaseTool)                    │ │
 │  │                                                            │ │
-│  │  ┌──────────────┐  ┌────────────┐  ┌──────────────────┐  │ │
-│  │  │  Workspace   │  │ Repository │  │     Branch       │  │ │
-│  │  │    Tools     │  │   Tools    │  │     Tools        │  │ │
-│  │  │              │  │            │  │                  │  │ │
-│  │  │ - list_work  │  │ - list     │  │ - list           │  │ │
-│  │  │   spaces     │  │ - create   │  │ - create         │  │ │
-│  │  │ - get_work   │  │ - delete   │  │ - delete         │  │ │
-│  │  │   space      │  │            │  │ - get_model      │  │ │
-│  │  └──────────────┘  └────────────┘  └──────────────────┘  │ │
+│  │  ┌──────────────────┐  ┌─────────────────────────────┐   │ │
+│  │  │ ManageWorkspaces │  │  ManageRepositories         │   │ │
+│  │  │     Tool         │  │       Tool                  │   │ │
+│  │  │                  │  │                             │   │ │
+│  │  │ Actions: 2       │  │ Actions: 5                  │   │ │
+│  │  │ - list           │  │ - list   - create           │   │ │
+│  │  │ - get            │  │ - get    - update           │   │ │
+│  │  │                  │  │ - delete                    │   │ │
+│  │  └──────────────────┘  └─────────────────────────────┘   │ │
 │  │                                                            │ │
-│  │  ┌──────────────┐  ┌────────────┐  ┌──────────────────┐  │ │
-│  │  │ PullRequest  │  │   Commit   │  │      Issue       │  │ │
-│  │  │    Tools     │  │   Tools    │  │     Tools        │  │ │
-│  │  │              │  │            │  │                  │  │ │
-│  │  │ - list       │  │ - list     │  │ - list           │  │ │
-│  │  │ - create     │  │ - get      │  │ - create         │  │ │
-│  │  │ - approve    │  │ - diff     │  │ - update         │  │ │
-│  │  │ - merge      │  │ - patch    │  │ - comment        │  │ │
-│  │  └──────────────┘  └────────────┘  └──────────────────┘  │ │
+│  │  ┌──────────────────┐  ┌─────────────────────────────┐   │ │
+│  │  │ ManageBranches   │  │  ManagePullRequests         │   │ │
+│  │  │     Tool         │  │       Tool                  │   │ │
+│  │  │                  │  │                             │   │ │
+│  │  │ Actions: 7       │  │ Actions: 9                  │   │ │
+│  │  │ - list           │  │ - list       - merge        │   │ │
+│  │  │ - get            │  │ - get        - decline      │   │ │
+│  │  │ - create         │  │ - create     - list_comments│   │ │
+│  │  │ - delete         │  │ - approve    - add_comment  │   │ │
+│  │  │ - get_model      │  │ - unapprove                 │   │ │
+│  │  │ - get_permissions│  │                             │   │ │
+│  │  │ - get_reviewers  │  │                             │   │ │
+│  │  └──────────────────┘  └─────────────────────────────┘   │ │
+│  │                                                            │ │
+│  │  ┌──────────────────┐  ┌─────────────────────────────┐   │ │
+│  │  │  QueryCommits    │  │     ManageIssues            │   │ │
+│  │  │     Tool         │  │       Tool                  │   │ │
+│  │  │                  │  │                             │   │ │
+│  │  │ Actions: 4       │  │ Actions: 20                 │   │ │
+│  │  │ - list           │  │ - list       - list_comments│   │ │
+│  │  │ - get            │  │ - get        - add_comment  │   │ │
+│  │  │ - get_diff       │  │ - create     - update_comment│  │ │
+│  │  │ - get_patch      │  │ - update     - delete_comment│  │ │
+│  │  │                  │  │ - delete     - list_components│ │
+│  │  │                  │  │ - search     - get_component│   │ │
+│  │  │                  │  │ - get_changes - list_milestones││
+│  │  │                  │  │ - get_watchers - get_milestone│ │
+│  │  │                  │  │ - list_versions - get_version││ │
+│  │  └──────────────────┘  └─────────────────────────────┘   │ │
 │  └────────────────────────────────────────────────────────────┘ │
 │                                                                 │
 │  ┌───────────────────────────────────────────────────────────┐ │
-│  │                   Type System (Zod)                        │ │
+│  │             Type System (Zod + Discriminated Unions)       │ │
 │  │                                                            │ │
-│  │  - Input validation schemas                               │ │
-│  │  - Type definitions (TypeScript)                          │ │
+│  │  - Action-based discriminated union types                 │ │
+│  │  - Per-action parameter validation schemas                │ │
+│  │  - Type-safe action handler routing                       │ │
 │  │  - Common types and utilities                             │ │
 │  │  - Error types (ValidationError, ApiError, etc.)          │ │
 │  └────────────────────────────────────────────────────────────┘ │
@@ -136,13 +166,49 @@ The Bitbucket MCP Server v2.0 uses a **simplified token-based authentication arc
                     └──────────────────┘
 ```
 
-### 1.2 Core Components
+### 1.2 Action-Based Tool Architecture
+
+**v2.1 introduces a revolutionary action-based routing system** that consolidates related operations into domain-specific tools. This approach provides:
+
+1. **Semantic Tool Grouping**: Related operations (list, get, create, update, delete) are grouped by domain
+2. **Action Parameter**: Each tool accepts an `action` parameter that routes to the appropriate handler
+3. **Discriminated Union Types**: TypeScript discriminated unions ensure type-safe parameters per action
+4. **Zod Schema Validation**: Per-action validation ensures correct parameters for each operation
+5. **Backward Compatibility**: Action names mirror original tool names (e.g., `list`, `get`, `create`)
+
+**Example: ManageRepositories Tool**
+
+```typescript
+// v2.0: 5 separate tools
+list_repositories({ workspace })
+get_repository({ workspace, repo_slug })
+create_repository({ workspace, name, is_private })
+update_repository({ workspace, repo_slug, name })
+delete_repository({ workspace, repo_slug })
+
+// v2.1: 1 consolidated tool with 5 actions
+manage_repositories({ action: 'list', workspace })
+manage_repositories({ action: 'get', workspace, repo_slug })
+manage_repositories({ action: 'create', workspace, name, is_private })
+manage_repositories({ action: 'update', workspace, repo_slug, name })
+manage_repositories({ action: 'delete', workspace, repo_slug })
+```
+
+**Benefits of Action-Based Architecture:**
+
+- **Reduced Tool Count**: 26+ tools → 6 tools (77% reduction)
+- **Improved Discoverability**: Related operations grouped logically
+- **Type Safety**: Discriminated unions enforce correct parameters
+- **Easier Maintenance**: Related logic co-located in single file
+- **Consistent Patterns**: All tools follow the same action-based convention
+
+### 1.3 Core Components
 
 #### MCP Server (`src/index.ts`)
 The central orchestrator responsible for:
 - Server lifecycle management (startup, shutdown)
 - Service initialization (auth, logger, error handler, rate limiter)
-- Tool module registration and request routing
+- Consolidated tool registration and action-based request routing
 - Error handling and graceful degradation
 
 #### Authentication Service (`src/auth-service.ts`)
@@ -161,111 +227,207 @@ Specialized HTTP clients for different Bitbucket API domains:
 - **CommitClient**: Commit history and diffs
 - **IssueClient**: Issue tracking
 
-#### Tool Modules (`src/tools/`)
-MCP-compliant tool implementations extending BaseTool:
-- Each module handles a specific domain (workspaces, repos, branches, PRs, commits, issues)
-- Provides tool definitions and handler functions
+#### Consolidated Tool Modules (`src/tools/`)
+v2.1 consolidated MCP tool implementations extending ConsolidatedBaseTool:
+- Each module handles a specific domain with action-based routing
+- Provides consolidated tool definitions with action enum parameters
+- Implements per-action handlers with discriminated union types
 - Integrates validation, error handling, rate limiting, and logging
 
-### 1.3 Data Flow and Request Lifecycle
+**Key Architectural Pattern:**
+```typescript
+ConsolidatedBaseTool (abstract)
+├── Action-based routing
+├── Discriminated union parameter types
+├── Per-action Zod validation
+└── Type-safe handler dispatch
+
+Concrete Consolidated Tools (extend ConsolidatedBaseTool)
+├── ManageWorkspacesTool    (2 actions)
+├── ManageRepositoriesTool  (5 actions)
+├── ManageBranchesTool      (7 actions)
+├── ManagePullRequestsTool  (9 actions)
+├── QueryCommitsTool        (4 actions)
+└── ManageIssuesTool       (20 actions)
+```
+
+### 1.4 Data Flow and Request Lifecycle
 
 ```
 1. Claude → MCP Request (stdio)
+   - Action-based tool call with discriminated union parameters
              ↓
 2. MCP Server (index.ts) receives request
+   - Identifies consolidated tool by name
              ↓
-3. Route to appropriate tool handler
+3. Route to consolidated tool handler
+   - Extract action parameter from request
              ↓
-4. BaseTool performs:
-   - Input validation (Zod schemas)
+4. ConsolidatedBaseTool performs:
+   - Action validation (Zod schema for specific action)
+   - Parameter validation based on discriminated union type
    - Input sanitization (prevent injection)
              ↓
-5. Execute operation with safeguards:
+5. Route to action-specific handler:
+   - Dispatch to handler based on action type
+   - Type-safe parameters via discriminated unions
+             ↓
+6. Execute operation with safeguards:
    - Rate limiting (queue request)
    - Structured logging (start)
              ↓
-6. API Client makes HTTP request:
+7. API Client makes HTTP request:
    - Add auth headers (AuthService)
    - Make request (axios)
              ↓
-7. Error Handler (if error):
+8. Error Handler (if error):
    - Classify error type
    - Apply retry logic (exponential backoff)
    - Format error response
              ↓
-8. Format successful response:
+9. Format successful response:
    - Convert to JSON
    - Apply size limits
              ↓
-9. Return MCP response (stdio)
+10. Return MCP response (stdio)
              ↓
-10. Claude receives formatted result
+11. Claude receives formatted result
 ```
 
-### 1.4 Tool System Design
+### 1.5 Consolidated Tool System Design
 
-The tool system uses inheritance to share common functionality:
+The consolidated tool system uses action-based routing with discriminated unions:
 
 ```typescript
 /**
- * BaseTool Abstract Class
- * Provides common functionality for all tools
+ * ConsolidatedBaseTool Abstract Class
+ * Provides action-based routing and type-safe parameter handling
  */
-abstract class BaseTool {
-  protected client: BitbucketClient;
-  protected logger;
-  protected errorHandler;
-  protected rateLimiter;
+abstract class ConsolidatedBaseTool<TAction extends string> extends BaseTool {
+  // Abstract methods each consolidated tool must implement
+  abstract getActionHandler(action: TAction): ToolHandler | null;
+  abstract validateActionParams(action: TAction, args: Record<string, any>): void;
 
-  // Abstract methods each tool must implement
-  abstract getTools(): Tool[];
-  abstract getHandlers(): Map<string, ToolHandler>;
+  // Shared action routing
+  async execute(args: { action: TAction; [key: string]: any }): Promise<ToolResponse> {
+    // 1. Extract action from args
+    const { action, ...params } = args;
 
-  // Shared utility methods
-  protected validateAndSanitizeInput<T>(schema, input, toolName): T
-  protected executeWithSafeguards<T>(operation, context): Promise<T>
-  protected executeWithRetry<T>(operation, context): Promise<T>
-  protected createToolResponse<T>(operation, context): Promise<ToolResponse>
-  protected createSuccessResponse(data): ToolResponse
-  protected createErrorResponse(error, toolName): ToolResponse
-}
+    // 2. Validate action-specific parameters
+    this.validateActionParams(action, params);
 
-/**
- * Concrete Tool Implementation Example
- */
-class BranchTools extends BaseTool {
-  getTools(): Tool[] {
-    return [
-      {
-        name: 'list_branches',
-        description: 'List all branches in a repository',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            workspace: { type: 'string' },
-            repo_slug: { type: 'string' }
-          }
-        }
-      }
-    ];
-  }
+    // 3. Route to action handler
+    const handler = this.getActionHandler(action);
 
-  getHandlers(): Map<string, ToolHandler> {
-    const handlers = new Map();
-    handlers.set('list_branches', this.handleListBranches.bind(this));
-    return handlers;
-  }
-
-  private async handleListBranches(args: any): Promise<ToolResponse> {
+    // 4. Execute with safeguards
     return this.createToolResponse(
-      async () => {
-        const validated = this.validateAndSanitizeInput(schema, args, 'list_branches');
-        return this.client.branch.listBranches(validated.workspace, validated.repo_slug);
-      },
-      { toolName: 'list_branches', operationName: 'list_branches' }
+      () => handler(params),
+      { toolName: this.getToolName(), action }
     );
   }
 }
+
+/**
+ * Concrete Consolidated Tool Example: ManageRepositories
+ */
+class ManageRepositoriesTool extends ConsolidatedBaseTool<RepositoryAction> {
+  getTools(): Tool[] {
+    return [{
+      name: 'manage_repositories',
+      description: 'Manage repositories: list, get, create, update, delete',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          action: {
+            type: 'string',
+            enum: ['list', 'get', 'create', 'update', 'delete'],
+            description: 'Action to perform'
+          },
+          workspace: { type: 'string', description: 'Workspace slug' },
+          repo_slug: { type: 'string', description: 'Repository slug (required for get, update, delete)' },
+          name: { type: 'string', description: 'Repository name (required for create)' },
+          is_private: { type: 'boolean', description: 'Privacy setting (for create)' }
+        },
+        required: ['action']
+      }
+    }];
+  }
+
+  getActionHandler(action: RepositoryAction): ToolHandler | null {
+    const handlers = {
+      list: this.handleList.bind(this),
+      get: this.handleGet.bind(this),
+      create: this.handleCreate.bind(this),
+      update: this.handleUpdate.bind(this),
+      delete: this.handleDelete.bind(this)
+    };
+    return handlers[action] || null;
+  }
+
+  validateActionParams(action: RepositoryAction, args: Record<string, any>): void {
+    // Action-specific validation using discriminated unions
+    switch (action) {
+      case 'list':
+        // Validate list-specific params
+        validateRequired(args, ['workspace']);
+        break;
+      case 'get':
+      case 'update':
+      case 'delete':
+        // Validate params for get/update/delete
+        validateRequired(args, ['workspace', 'repo_slug']);
+        break;
+      case 'create':
+        // Validate create-specific params
+        validateRequired(args, ['workspace', 'name']);
+        break;
+    }
+  }
+
+  // Action handlers with type-safe parameters
+  private async handleList(args: ListRepositoriesArgs): Promise<ToolResponse> {
+    return this.client.repository.listRepositories(args.workspace);
+  }
+
+  private async handleGet(args: GetRepositoryArgs): Promise<ToolResponse> {
+    return this.client.repository.getRepository(args.workspace, args.repo_slug);
+  }
+
+  // ... other handlers
+}
+```
+
+**Discriminated Union Types for Type Safety:**
+
+```typescript
+// Type-safe action parameters using discriminated unions
+type ManageRepositoriesArgs =
+  | { action: 'list'; workspace: string }
+  | { action: 'get'; workspace: string; repo_slug: string }
+  | { action: 'create'; workspace: string; name: string; is_private?: boolean }
+  | { action: 'update'; workspace: string; repo_slug: string; name?: string; description?: string }
+  | { action: 'delete'; workspace: string; repo_slug: string };
+
+// Zod schemas for runtime validation per action
+const ListRepositoriesArgsSchema = z.object({
+  action: z.literal('list'),
+  workspace: z.string().min(1)
+});
+
+const GetRepositoryArgsSchema = z.object({
+  action: z.literal('get'),
+  workspace: z.string().min(1),
+  repo_slug: z.string().min(1)
+});
+
+// Union schema for all actions
+const ManageRepositoriesArgsSchema = z.discriminatedUnion('action', [
+  ListRepositoriesArgsSchema,
+  GetRepositoryArgsSchema,
+  CreateRepositoryArgsSchema,
+  UpdateRepositoryArgsSchema,
+  DeleteRepositoryArgsSchema
+]);
 ```
 
 ---
@@ -275,17 +437,17 @@ class BranchTools extends BaseTool {
 ```
 bitbucket-mcp/
 ├── .claude/                      # Claude-specific configuration
-│   └── tokens.enc               # (v1.0 only - removed in v2.0)
 │
 ├── dist/                         # Compiled JavaScript output (from tsc)
 │   ├── index.js                 # Compiled main entry point
 │   ├── index.d.ts               # TypeScript declarations
 │   ├── clients/                 # Compiled API clients
-│   ├── tools/                   # Compiled tool modules
+│   ├── tools/                   # Compiled consolidated tool modules
 │   └── types/                   # Compiled type definitions
 │
 ├── docs/                         # Project documentation
 │   ├── v2.0-architecture.md     # v2.0 simplification plan
+│   ├── v2.1-consolidation.md    # v2.1 consolidation plan
 │   └── ...                      # Other documentation files
 │
 ├── logs/                         # Log files (when file logging enabled)
@@ -316,28 +478,34 @@ bitbucket-mcp/
 │   │   ├── commit-client.ts     # Commit history
 │   │   └── issue-client.ts      # Issue tracking
 │   │
-│   ├── tools/                   # MCP tool implementations
-│   │   ├── index.ts             # Tool exports
-│   │   ├── base-tool.ts         # Abstract base class for all tools
-│   │   ├── workspace-tools.ts   # Workspace management tools
-│   │   ├── repository-tools.ts  # Repository CRUD tools
-│   │   ├── branch-tools.ts      # Branch management tools
-│   │   ├── pull-request-tools.ts # Pull request tools
-│   │   ├── commit-tools.ts      # Commit analysis tools
-│   │   └── issue-tools.ts       # Issue tracking tools
+│   ├── tools/                   # MCP consolidated tool implementations (v2.1)
+│   │   ├── index.ts             # Consolidated tool exports
+│   │   ├── base-tool.ts         # Abstract base class for tools
+│   │   ├── consolidated-base-tool.ts # Action-based routing base class
+│   │   ├── workspace-tools.ts   # ManageWorkspacesTool (2 actions)
+│   │   ├── repository-tools.ts  # ManageRepositoriesTool (5 actions)
+│   │   ├── branch-tools.ts      # ManageBranchesTool (7 actions)
+│   │   ├── pull-request-tools.ts # ManagePullRequestsTool (9 actions)
+│   │   ├── commit-tools.ts      # QueryCommitsTool (4 actions)
+│   │   ├── issue-tools.ts       # ManageIssuesTool (20 actions)
+│   │   └── __tests__/           # Tool unit tests
 │   │
-│   └── types/                   # Type definitions and schemas
-│       ├── index.ts             # Type exports
-│       ├── common.ts            # Common types and utilities
-│       ├── workspace/           # Workspace type definitions
-│       │   ├── index.ts
-│       │   ├── schemas.ts       # Zod validation schemas
-│       │   └── types.ts         # TypeScript interfaces
-│       ├── repository/          # Repository type definitions
-│       ├── branch/              # Branch type definitions
-│       ├── pull-request/        # Pull request type definitions
-│       ├── commit/              # Commit type definitions
-│       └── issue/               # Issue type definitions
+│   ├── types/                   # Type definitions and schemas
+│   │   ├── index.ts             # Type exports
+│   │   ├── common.ts            # Common types and utilities
+│   │   ├── consolidated-tools.ts # Action-based discriminated union types
+│   │   ├── workspace/           # Workspace type definitions
+│   │   │   ├── index.ts
+│   │   │   ├── schemas.ts       # Zod validation schemas
+│   │   │   └── types.ts         # TypeScript interfaces
+│   │   ├── repository/          # Repository type definitions
+│   │   ├── branch/              # Branch type definitions
+│   │   ├── pull-request/        # Pull request type definitions
+│   │   ├── commit/              # Commit type definitions
+│   │   └── issue/               # Issue type definitions
+│   │
+│   └── utils/                   # Utility functions
+│       └── index.ts             # Common utilities
 │
 ├── .env                          # Local environment variables (gitignored)
 ├── .env.example                  # Environment variable template
@@ -358,14 +526,22 @@ bitbucket-mcp/
 
 | File | Purpose |
 |------|---------|
-| `src/index.ts` | Main entry point, server initialization, request routing |
+| `src/index.ts` | Main entry point, server initialization, consolidated tool registration |
 | `src/auth-service.ts` | Token-based authentication (API Token or Repository Token) |
 | `src/config.ts` | Configuration manager (singleton), environment variable validation |
 | `src/error-handler.ts` | Error classification, retry logic, exponential backoff |
 | `src/logger.ts` | Structured logging with Pino/Winston |
 | `src/rate-limiter.ts` | API rate limiting using Bottleneck library |
 | `src/token-validator.ts` | Validates tokens on startup by making test API call |
+| `src/tools/consolidated-base-tool.ts` | Abstract base class for action-based routing (v2.1) |
 | `src/tools/base-tool.ts` | Abstract base class providing common tool functionality |
+| `src/tools/workspace-tools.ts` | ManageWorkspacesTool - 2 actions (list, get) |
+| `src/tools/repository-tools.ts` | ManageRepositoriesTool - 5 actions (list, get, create, update, delete) |
+| `src/tools/branch-tools.ts` | ManageBranchesTool - 7 actions |
+| `src/tools/pull-request-tools.ts` | ManagePullRequestsTool - 9 actions |
+| `src/tools/commit-tools.ts` | QueryCommitsTool - 4 actions |
+| `src/tools/issue-tools.ts` | ManageIssuesTool - 20 actions |
+| `src/types/consolidated-tools.ts` | Discriminated union types for action-based parameters |
 | `src/clients/base-client.ts` | Abstract base HTTP client with authentication |
 | `src/types/common.ts` | Common types, validation utilities, error classes |
 | `tsconfig.json` | TypeScript compiler settings (ES2022, ESNext modules) |
@@ -577,11 +753,45 @@ interface Repository {
   is_private: boolean;
 }
 
-// ✅ Good: Type for union
-type AuthMethod = 'API_TOKEN' | 'REPOSITORY_TOKEN';
+// ✅ Good: Type for discriminated union (v2.1 pattern)
+type RepositoryAction = 'list' | 'get' | 'create' | 'update' | 'delete';
+
+type ManageRepositoriesArgs =
+  | { action: 'list'; workspace: string }
+  | { action: 'get'; workspace: string; repo_slug: string }
+  | { action: 'create'; workspace: string; name: string; is_private?: boolean };
 
 // ✅ Good: Type for complex types
 type ToolResponse = CallToolResult;
+```
+
+#### Discriminated Union Pattern (v2.1)
+
+Use discriminated unions for action-based parameters:
+```typescript
+// ✅ Good: Type-safe action parameters with discriminated unions
+type BranchAction = 'list' | 'get' | 'create' | 'delete' | 'get_model' | 'get_permissions' | 'get_reviewers';
+
+type ManageBranchesArgs =
+  | { action: 'list'; workspace: string; repo_slug: string }
+  | { action: 'get'; workspace: string; repo_slug: string; branch_name: string }
+  | { action: 'create'; workspace: string; repo_slug: string; branch_name: string; source_branch?: string }
+  | { action: 'delete'; workspace: string; repo_slug: string; branch_name: string }
+  | { action: 'get_model'; workspace: string; repo_slug: string }
+  | { action: 'get_permissions'; workspace: string; repo_slug: string }
+  | { action: 'get_reviewers'; workspace: string; repo_slug: string };
+
+// TypeScript ensures correct parameters based on action
+function handleBranchAction(args: ManageBranchesArgs) {
+  switch (args.action) {
+    case 'get':
+      // TypeScript knows args.branch_name exists here
+      return this.handleGet(args.workspace, args.repo_slug, args.branch_name);
+    case 'list':
+      // TypeScript knows args.branch_name does NOT exist here
+      return this.handleList(args.workspace, args.repo_slug);
+  }
+}
 ```
 
 #### Async/Await
@@ -618,14 +828,14 @@ throw new Error('Something went wrong');
 #### Handle Errors at Appropriate Levels
 
 ```typescript
-// ✅ Good: Let BaseTool handle errors
+// ✅ Good: Let ConsolidatedBaseTool/BaseTool handle errors
 async handleListBranches(args: any): Promise<ToolResponse> {
   return this.createToolResponse(
     async () => {
       const validated = this.validateAndSanitizeInput(schema, args, 'list_branches');
       return this.client.branch.listBranches(validated.workspace, validated.repo_slug);
     },
-    { toolName: 'list_branches', operationName: 'list_branches' }
+    { toolName: 'manage_branches', action: 'list', args }
   );
 }
 
@@ -650,6 +860,7 @@ Always use structured logging with context:
 // ✅ Good: Structured logging
 this.logger.info('Repository created', {
   operation: 'create_repository',
+  action: 'create',
   workspace: 'gohcl',
   repository: 'my-repo',
   isPrivate: true
@@ -683,14 +894,16 @@ this.logger.warn('Rate limit approaching', {
 // Info - normal operation
 this.logger.info('Tool executed successfully', {
   operation: 'tool_execution',
-  tool: 'list_repositories',
+  tool: 'manage_repositories',
+  action: 'list',
   duration: 250
 });
 
 // Debug - detailed info
 this.logger.debug('Request parameters', {
   operation: 'api_request',
-  method: 'GET',
+  action: 'create',
+  method: 'POST',
   url: '/repositories/gohcl'
 });
 ```
@@ -738,7 +951,7 @@ async listRepositories(workspace: string): Promise<Repository[]> {
     () => this.makeApiCall(workspace),
     {
       operationName: 'list_repositories',
-      toolName: 'list_repositories',
+      toolName: 'manage_repositories',
       priority: 5
     }
   );
@@ -754,32 +967,32 @@ async listRepositories(workspace: string): Promise<Repository[]> {
 
 ## 6. Adding New Tools
 
-### 6.1 Tool System Architecture
+### 6.1 Tool System Architecture (v2.1)
 
-The tool system uses an object-oriented approach with inheritance:
+The consolidated tool system uses action-based routing with discriminated unions:
 
 ```
-BaseTool (abstract)
-├── Provides common functionality
-├── Validation, sanitization
+ConsolidatedBaseTool (abstract)
+├── Provides action-based routing
+├── Discriminated union parameter validation
 ├── Error handling, retry logic
 ├── Rate limiting, logging
 └── Response formatting
 
-Concrete Tool Classes (extend BaseTool)
-├── WorkspaceTools
-├── RepositoryTools
-├── BranchTools
-├── PullRequestTools
-├── CommitTools
-└── IssueTools
+Concrete Consolidated Tool Classes (extend ConsolidatedBaseTool)
+├── ManageWorkspacesTool     (2 actions)
+├── ManageRepositoriesTool   (5 actions)
+├── ManageBranchesTool       (7 actions)
+├── ManagePullRequestsTool   (9 actions)
+├── QueryCommitsTool         (4 actions)
+└── ManageIssuesTool        (20 actions)
 ```
 
-### 6.2 Creating a New Tool Module
+### 6.2 Creating a New Consolidated Tool
 
-Follow these steps to add a new tool category:
+Follow these steps to add a new consolidated tool category:
 
-#### Step 1: Create Type Definitions
+#### Step 1: Create Type Definitions with Discriminated Unions
 
 Create directory: `src/types/my-feature/`
 
@@ -795,9 +1008,12 @@ export interface MyFeature {
   created_on: string;
 }
 
+// Define action type
+export type MyFeatureAction = 'list' | 'get' | 'create' | 'update' | 'delete';
+
 // src/types/my-feature/schemas.ts
 /**
- * Zod validation schemas for My Feature
+ * Zod validation schemas for My Feature with discriminated unions
  */
 import { z } from 'zod';
 
@@ -808,14 +1024,55 @@ export const MyFeatureSchema = z.object({
   created_on: z.string(),
 });
 
-export const CreateMyFeatureInputSchema = z.object({
+// Define discriminated union schema for action-based parameters
+export const ListMyFeaturesArgsSchema = z.object({
+  action: z.literal('list'),
+  workspace: z.string().min(1),
+  repo_slug: z.string().min(1),
+});
+
+export const GetMyFeatureArgsSchema = z.object({
+  action: z.literal('get'),
+  workspace: z.string().min(1),
+  repo_slug: z.string().min(1),
+  feature_id: z.string().uuid(),
+});
+
+export const CreateMyFeatureArgsSchema = z.object({
+  action: z.literal('create'),
   workspace: z.string().min(1),
   repo_slug: z.string().min(1),
   name: z.string().min(1).max(100),
   description: z.string().optional(),
 });
 
-export type CreateMyFeatureInput = z.infer<typeof CreateMyFeatureInputSchema>;
+export const UpdateMyFeatureArgsSchema = z.object({
+  action: z.literal('update'),
+  workspace: z.string().min(1),
+  repo_slug: z.string().min(1),
+  feature_id: z.string().uuid(),
+  name: z.string().min(1).max(100).optional(),
+  description: z.string().optional(),
+});
+
+export const DeleteMyFeatureArgsSchema = z.object({
+  action: z.literal('delete'),
+  workspace: z.string().min(1),
+  repo_slug: z.string().min(1),
+  feature_id: z.string().uuid(),
+});
+
+// Discriminated union schema for all actions
+export const ManageMyFeaturesArgsSchema = z.discriminatedUnion('action', [
+  ListMyFeaturesArgsSchema,
+  GetMyFeatureArgsSchema,
+  CreateMyFeatureArgsSchema,
+  UpdateMyFeatureArgsSchema,
+  DeleteMyFeatureArgsSchema,
+]);
+
+// Discriminated union type
+export type ManageMyFeaturesArgs = z.infer<typeof ManageMyFeaturesArgsSchema>;
 
 // src/types/my-feature/index.ts
 export * from './types.js';
@@ -827,7 +1084,7 @@ export * from './schemas.js';
 ```typescript
 // src/clients/my-feature-client.ts
 import { BaseClient } from './base-client.js';
-import type { MyFeature, CreateMyFeatureInput } from '../types/my-feature/index.js';
+import type { MyFeature } from '../types/my-feature/index.js';
 
 /**
  * Client for My Feature API operations.
@@ -851,22 +1108,70 @@ export class MyFeatureClient extends BaseClient {
   }
 
   /**
+   * Gets details of a specific feature.
+   *
+   * @param workspace - Workspace slug
+   * @param repoSlug - Repository slug
+   * @param featureId - Feature UUID
+   * @returns Feature details
+   */
+  async getFeature(workspace: string, repoSlug: string, featureId: string): Promise<MyFeature> {
+    return this.get<MyFeature>(
+      `/repositories/${workspace}/${repoSlug}/my-features/${featureId}`
+    );
+  }
+
+  /**
    * Creates a new feature in a repository.
    *
    * @param workspace - Workspace slug
    * @param repoSlug - Repository slug
-   * @param data - Feature creation data
+   * @param name - Feature name
+   * @param description - Feature description (optional)
    * @returns Created feature
    */
   async createFeature(
     workspace: string,
     repoSlug: string,
-    data: CreateMyFeatureInput
+    name: string,
+    description?: string
   ): Promise<MyFeature> {
     return this.post<MyFeature>(
       `/repositories/${workspace}/${repoSlug}/my-features`,
-      data
+      { name, description }
     );
+  }
+
+  /**
+   * Updates an existing feature.
+   *
+   * @param workspace - Workspace slug
+   * @param repoSlug - Repository slug
+   * @param featureId - Feature UUID
+   * @param updates - Fields to update
+   * @returns Updated feature
+   */
+  async updateFeature(
+    workspace: string,
+    repoSlug: string,
+    featureId: string,
+    updates: { name?: string; description?: string }
+  ): Promise<MyFeature> {
+    return this.put<MyFeature>(
+      `/repositories/${workspace}/${repoSlug}/my-features/${featureId}`,
+      updates
+    );
+  }
+
+  /**
+   * Deletes a feature.
+   *
+   * @param workspace - Workspace slug
+   * @param repoSlug - Repository slug
+   * @param featureId - Feature UUID
+   */
+  async deleteFeature(workspace: string, repoSlug: string, featureId: string): Promise<void> {
+    await this.delete(`/repositories/${workspace}/${repoSlug}/my-features/${featureId}`);
   }
 }
 ```
@@ -885,153 +1190,308 @@ export class BitbucketClient {
 }
 ```
 
-#### Step 3: Create Tool Module
+#### Step 3: Create Consolidated Tool Module
 
 ```typescript
 // src/tools/my-feature-tools.ts
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
-import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
-import { CreateMyFeatureInputSchema } from '../types/my-feature/index.js';
+import { ConsolidatedBaseTool } from './consolidated-base-tool.js';
+import { ToolHandler, ToolResponse } from './base-tool.js';
+import { ToolCategory } from '../auth-capabilities.js';
+import {
+  MyFeatureAction,
+  ManageMyFeaturesArgs,
+  ManageMyFeaturesArgsSchema,
+} from '../types/my-feature/index.js';
+import { validateWithSchemaOrThrow, validateRequired } from '../utils/index.js';
 
 /**
- * MCP tools for My Feature operations.
+ * Consolidated my feature management tool for v2.1.
  *
- * Provides tools for managing features in Bitbucket repositories,
- * including listing, creating, and managing features.
+ * Provides unified feature management operations with action-based routing.
+ *
+ * **Actions:**
+ * - `list`: List all features in a repository
+ * - `get`: Get details of a specific feature
+ * - `create`: Create a new feature
+ * - `update`: Update an existing feature
+ * - `delete`: Delete a feature
+ *
+ * @example
+ * ```typescript
+ * // List all features
+ * const response = await tool.execute({
+ *   action: 'list',
+ *   workspace: 'my-org',
+ *   repo_slug: 'my-repo'
+ * });
+ *
+ * // Create a feature
+ * const response = await tool.execute({
+ *   action: 'create',
+ *   workspace: 'my-org',
+ *   repo_slug: 'my-repo',
+ *   name: 'New Feature',
+ *   description: 'Feature description'
+ * });
+ * ```
  */
-export class MyFeatureTools extends BaseTool {
+export class ManageMyFeaturesTool extends ConsolidatedBaseTool<MyFeatureAction> {
   /**
-   * Returns the MCP tool definitions for My Feature operations.
+   * Returns the MCP tool definition for feature management.
    *
-   * @returns Array of tool definitions
+   * @returns Array containing single consolidated tool definition
    */
   getTools(): Tool[] {
     return [
       {
-        name: 'list_features',
-        description: 'List all features in a repository',
+        name: 'manage_my_features',
+        description: 'Manage features: list, get details, create, update, or delete features',
         inputSchema: {
           type: 'object',
           properties: {
+            action: {
+              type: 'string',
+              enum: ['list', 'get', 'create', 'update', 'delete'],
+              description: 'Action to perform',
+            },
             workspace: {
               type: 'string',
-              description: 'Workspace slug (e.g., "gohcl")'
+              description: 'Workspace slug',
             },
             repo_slug: {
               type: 'string',
-              description: 'Repository slug (e.g., "my-repo")'
-            }
-          },
-          required: ['workspace', 'repo_slug']
-        }
-      },
-      {
-        name: 'create_feature',
-        description: 'Create a new feature in a repository',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            workspace: {
-              type: 'string',
-              description: 'Workspace slug'
+              description: 'Repository slug',
             },
-            repo_slug: {
+            feature_id: {
               type: 'string',
-              description: 'Repository slug'
+              description: 'Feature UUID (required for get, update, delete)',
             },
             name: {
               type: 'string',
-              description: 'Feature name'
+              description: 'Feature name (required for create, optional for update)',
             },
             description: {
               type: 'string',
-              description: 'Feature description (optional)'
-            }
+              description: 'Feature description (optional for create/update)',
+            },
           },
-          required: ['workspace', 'repo_slug', 'name']
-        }
-      }
+          required: ['action', 'workspace', 'repo_slug'],
+        },
+      },
     ];
   }
 
   /**
-   * Returns the handler functions for My Feature tools.
+   * Returns the action-to-handler mapping.
    *
-   * @returns Map of tool names to handler functions
+   * @returns Map of action strings to handler functions
    */
   getHandlers(): Map<string, ToolHandler> {
     const handlers = new Map<string, ToolHandler>();
-    handlers.set('list_features', this.handleListFeatures.bind(this));
-    handlers.set('create_feature', this.handleCreateFeature.bind(this));
+
+    handlers.set('list', this.handleList.bind(this));
+    handlers.set('get', this.handleGet.bind(this));
+    handlers.set('create', this.handleCreate.bind(this));
+    handlers.set('update', this.handleUpdate.bind(this));
+    handlers.set('delete', this.handleDelete.bind(this));
+
     return handlers;
   }
 
   /**
-   * Handler for the list_features tool.
+   * Returns the tool category for capability filtering.
    *
-   * Lists all features in a repository with error handling and validation.
+   * @returns Tool category enum value
+   */
+  getToolCategory(): ToolCategory {
+    return ToolCategory.REPOSITORY; // or create new category
+  }
+
+  /**
+   * Routes action to appropriate handler.
    *
-   * @param args - Tool arguments
+   * @param action - Action to perform
+   * @returns Handler function or null if not found
+   */
+  protected getActionHandler(action: MyFeatureAction): ToolHandler | null {
+    const handlers = this.getHandlers();
+    return handlers.get(action) || null;
+  }
+
+  /**
+   * Validates action-specific parameters using discriminated unions.
+   *
+   * @param action - Action being performed
+   * @param args - Arguments to validate
+   * @throws ValidationError if parameters are invalid
+   */
+  protected validateActionParams(action: MyFeatureAction, args: Record<string, any>): void {
+    // Action-specific validation
+    switch (action) {
+      case 'list':
+        validateRequired(args, ['workspace', 'repo_slug'], 'list_my_features');
+        break;
+      case 'get':
+      case 'delete':
+        validateRequired(args, ['workspace', 'repo_slug', 'feature_id'], `${action}_my_feature`);
+        break;
+      case 'create':
+        validateRequired(args, ['workspace', 'repo_slug', 'name'], 'create_my_feature');
+        break;
+      case 'update':
+        validateRequired(args, ['workspace', 'repo_slug', 'feature_id'], 'update_my_feature');
+        break;
+    }
+  }
+
+  /**
+   * Handler for the list action.
+   *
+   * Lists all features in a repository.
+   *
+   * @param args - List action arguments
    * @returns MCP tool response with feature list
    */
-  private async handleListFeatures(args: any): Promise<ToolResponse> {
+  private async handleList(args: Extract<ManageMyFeaturesArgs, { action: 'list' }>): Promise<ToolResponse> {
     return this.createToolResponse(
       async () => {
-        // Extract and validate required parameters
-        const { workspace, repo_slug } = this.extractWorkspaceAndRepo(args);
-
-        // Make API call to list features
-        const features = await this.client.myFeature.listFeatures(workspace, repo_slug);
+        const features = await this.client.myFeature.listFeatures(args.workspace, args.repo_slug);
 
         return {
           features,
           count: features.length,
-          workspace,
-          repository: repo_slug
+          workspace: args.workspace,
+          repository: args.repo_slug,
         };
       },
       {
-        toolName: 'list_features',
-        operationName: 'list_features',
-        args
+        toolName: 'manage_my_features',
+        action: 'list',
+        args,
       }
     );
   }
 
   /**
-   * Handler for the create_feature tool.
+   * Handler for the get action.
    *
-   * Creates a new feature with validation and error handling.
+   * Gets details of a specific feature.
    *
-   * @param args - Tool arguments
-   * @returns MCP tool response with created feature
+   * @param args - Get action arguments
+   * @returns MCP tool response with feature details
    */
-  private async handleCreateFeature(args: any): Promise<ToolResponse> {
+  private async handleGet(args: Extract<ManageMyFeaturesArgs, { action: 'get' }>): Promise<ToolResponse> {
     return this.createToolResponse(
       async () => {
-        // Validate input against schema
-        const validated = this.validateAndSanitizeInput(
-          CreateMyFeatureInputSchema,
-          args,
-          'create_feature'
+        const feature = await this.client.myFeature.getFeature(
+          args.workspace,
+          args.repo_slug,
+          args.feature_id
         );
 
-        // Create the feature
+        return { feature };
+      },
+      {
+        toolName: 'manage_my_features',
+        action: 'get',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for the create action.
+   *
+   * Creates a new feature.
+   *
+   * @param args - Create action arguments
+   * @returns MCP tool response with created feature
+   */
+  private async handleCreate(args: Extract<ManageMyFeaturesArgs, { action: 'create' }>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
         const feature = await this.client.myFeature.createFeature(
-          validated.workspace,
-          validated.repo_slug,
-          validated
+          args.workspace,
+          args.repo_slug,
+          args.name,
+          args.description
         );
 
         return {
           feature,
-          message: `Feature "${feature.name}" created successfully`
+          message: `Feature "${feature.name}" created successfully`,
         };
       },
       {
-        toolName: 'create_feature',
-        operationName: 'create_feature',
-        args
+        toolName: 'manage_my_features',
+        action: 'create',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for the update action.
+   *
+   * Updates an existing feature.
+   *
+   * @param args - Update action arguments
+   * @returns MCP tool response with updated feature
+   */
+  private async handleUpdate(args: Extract<ManageMyFeaturesArgs, { action: 'update' }>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        const updates: { name?: string; description?: string } = {};
+        if (args.name) updates.name = args.name;
+        if (args.description !== undefined) updates.description = args.description;
+
+        const feature = await this.client.myFeature.updateFeature(
+          args.workspace,
+          args.repo_slug,
+          args.feature_id,
+          updates
+        );
+
+        return {
+          feature,
+          message: `Feature "${feature.name}" updated successfully`,
+        };
+      },
+      {
+        toolName: 'manage_my_features',
+        action: 'update',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for the delete action.
+   *
+   * Deletes a feature.
+   *
+   * @param args - Delete action arguments
+   * @returns MCP tool response
+   */
+  private async handleDelete(args: Extract<ManageMyFeaturesArgs, { action: 'delete' }>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        await this.client.myFeature.deleteFeature(
+          args.workspace,
+          args.repo_slug,
+          args.feature_id
+        );
+
+        return {
+          message: `Feature deleted successfully`,
+          feature_id: args.feature_id,
+        };
+      },
+      {
+        toolName: 'manage_my_features',
+        action: 'delete',
+        args,
       }
     );
   }
@@ -1042,26 +1502,38 @@ export class MyFeatureTools extends BaseTool {
 
 Update `src/tools/index.ts`:
 ```typescript
-export { MyFeatureTools } from './my-feature-tools.js';
+/**
+ * My Feature management tool (v2.1).
+ *
+ * Consolidates feature CRUD operations with action-based routing.
+ *
+ * **Actions:**
+ * - `list`: List all features
+ * - `get`: Get feature details
+ * - `create`: Create a new feature
+ * - `update`: Update an existing feature
+ * - `delete`: Delete a feature
+ */
+export { ManageMyFeaturesTool } from './my-feature-tools.js';
 ```
 
 Update `src/index.ts`:
 ```typescript
-import { MyFeatureTools } from './tools/index.js';
+import { ManageMyFeaturesTool } from './tools/index.js';
 
 // In initializeToolModules()
 this.toolModules = [
-  new WorkspaceTools(this.bitbucketClient),
-  new RepositoryTools(this.bitbucketClient),
-  new BranchTools(this.bitbucketClient),
-  new PullRequestTools(this.bitbucketClient),
-  new CommitTools(this.bitbucketClient),
-  new IssueTools(this.bitbucketClient),
-  new MyFeatureTools(this.bitbucketClient), // Add new tool module
+  new ManageWorkspacesTool(this.bitbucketClient),
+  new ManageRepositoriesTool(this.bitbucketClient),
+  new ManageBranchesTool(this.bitbucketClient),
+  new ManagePullRequestsTool(this.bitbucketClient),
+  new QueryCommitsTool(this.bitbucketClient),
+  new ManageIssuesTool(this.bitbucketClient),
+  new ManageMyFeaturesTool(this.bitbucketClient), // Add new consolidated tool
 ];
 ```
 
-#### Step 5: Test the New Tool
+#### Step 5: Test the New Consolidated Tool
 
 ```bash
 # Build the project
@@ -1071,20 +1543,22 @@ npm run build
 npm start
 
 # Test with MCP Inspector or Claude
-# The new tools should appear in the tool list:
-# - list_features
-# - create_feature
+# The new tool should appear: manage_my_features
+# With actions: list, get, create, update, delete
 ```
 
-### 6.3 Tool Development Best Practices
+### 6.3 Consolidated Tool Development Best Practices
 
-1. **Input Validation**: Always validate inputs with Zod schemas
-2. **Error Handling**: Use `createToolResponse()` for automatic error handling
-3. **Logging**: Let BaseTool handle logging automatically
-4. **Rate Limiting**: All API calls are automatically rate-limited
-5. **Documentation**: Add comprehensive JSDoc comments
-6. **Type Safety**: Use TypeScript interfaces for all data structures
-7. **Security**: Sanitize all user inputs (BaseTool does this automatically)
+1. **Action-Based Design**: Group related operations by domain (list, get, create, update, delete)
+2. **Discriminated Unions**: Use TypeScript discriminated unions for type-safe action parameters
+3. **Zod Validation**: Create separate schemas for each action, combine with `z.discriminatedUnion`
+4. **Per-Action Validation**: Validate required fields based on action type
+5. **Type Safety**: Use `Extract<>` utility type to narrow args in action handlers
+6. **Documentation**: Add comprehensive JSDoc comments explaining all actions
+7. **Error Handling**: Use `createToolResponse()` for automatic error handling
+8. **Logging**: Let ConsolidatedBaseTool handle logging automatically with action context
+9. **Rate Limiting**: All API calls are automatically rate-limited
+10. **Naming Convention**: Use `Manage*Tool` or `Query*Tool` naming pattern
 
 ---
 
@@ -1381,7 +1855,7 @@ const result = await errorHandler.withRetry(
   () => apiCall(),
   {
     operationName: 'fetch_repositories',
-    toolName: 'list_repositories'
+    toolName: 'manage_repositories'
   },
   {
     maxRetries: 5,  // Override default
@@ -1396,7 +1870,7 @@ Error messages are formatted for clarity:
 
 ```typescript
 // ValidationError
-"Validation error in list_repositories: Workspace is required and must be a string"
+"Validation error in manage_repositories: Workspace is required and must be a string"
 
 // AuthenticationError
 "Authentication error in create_repository: Authentication failed. Please verify your token configuration in environment variables (BITBUCKET_API_TOKEN or BITBUCKET_REPOSITORY_ACCESS_TOKEN)."
@@ -1463,9 +1937,11 @@ logger.debug('Debug information');
 Always use structured logging with context objects:
 
 ```typescript
-// ✅ Good: Structured logging with context
+// ✅ Good: Structured logging with context (including action for v2.1 tools)
 logger.info('Repository created', {
   operation: 'create_repository',
+  tool: 'manage_repositories',
+  action: 'create',
   workspace: 'gohcl',
   repository: 'my-repo',
   isPrivate: true,
@@ -1475,11 +1951,13 @@ logger.info('Repository created', {
 // Output (JSON format):
 {
   "level": "info",
-  "time": "2025-10-23T12:34:56.789Z",
+  "time": "2025-10-24T12:34:56.789Z",
   "service": "bitbucket-mcp",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "message": "Repository created",
   "operation": "create_repository",
+  "tool": "manage_repositories",
+  "action": "create",
   "workspace": "gohcl",
   "repository": "my-repo",
   "isPrivate": true,
@@ -1502,7 +1980,7 @@ interface Logger {
   info(message: string, context?: Record<string, any>): void;
   debug(message: string, context?: Record<string, any>): void;
 
-  // Tool-specific logging
+  // Tool-specific logging (include action for v2.1 tools)
   toolStart(toolName: string, args: Record<string, any>): void;
   toolSuccess(toolName: string, duration: number): void;
   toolError(toolName: string, error: any, duration: number): void;
@@ -1516,10 +1994,10 @@ interface Logger {
 
 Example usage:
 ```typescript
-// Tool lifecycle logging
-logger.toolStart('list_repositories', { workspace: 'gohcl' });
+// Tool lifecycle logging (v2.1 with action)
+logger.toolStart('manage_repositories', { action: 'list', workspace: 'gohcl' });
 // ... operation ...
-logger.toolSuccess('list_repositories', 350);
+logger.toolSuccess('manage_repositories', 350);
 
 // API request logging
 logger.apiRequest('GET', '/repositories/gohcl');
@@ -1529,6 +2007,8 @@ logger.apiResponse('GET', '/repositories/gohcl', 200, 150);
 // Error logging
 logger.error('Failed to create repository', error, {
   operation: 'create_repository',
+  tool: 'manage_repositories',
+  action: 'create',
   workspace: 'gohcl',
   repository: 'my-repo'
 });
@@ -1727,7 +2207,7 @@ Examples:
 ```bash
 # Feature development
 feature/add-file-operations
-feature/issue-tracking-tools
+feature/v2.1-tool-consolidation
 feature/webhook-support
 
 # Bug fixes
@@ -1789,13 +2269,14 @@ release/v2.2.0
 
 ```bash
 # Using Bitbucket MCP tools
-mcp__bitbucket__create_pull_request \
+manage_pull_requests \
+  action="create" \
   workspace="gohcl" \
   repo_slug="bitbucket-mcp" \
-  title="Add file operations tools" \
-  source_branch="feature/file-operations" \
+  title="Add v2.1 consolidated tools" \
+  source_branch="feature/v2.1-tool-consolidation" \
   destination_branch="develop" \
-  description="Implements tools for reading, writing, and managing repository files"
+  description="Implements action-based tool consolidation reducing tool count from 26 to 6"
 ```
 
 Or via Bitbucket web interface:
@@ -1827,6 +2308,7 @@ Brief description of what this PR does.
 - [ ] Code documented with JSDoc
 - [ ] README updated (if needed)
 - [ ] CLAUDE.md updated (if needed)
+- [ ] DEVELOPER.md updated (if needed)
 
 ## Checklist
 - [ ] Code follows style guidelines
@@ -1860,10 +2342,11 @@ Types:
 Examples:
 ```bash
 # Feature
-feat(tools): add file operations tools
+feat(tools): add v2.1 consolidated action-based tools
 
-Implements new tools for reading, writing, and managing repository files.
-Includes support for creating, updating, and deleting files via Bitbucket API.
+Implements consolidated tools with action-based routing, reducing tool count
+from 26+ to 6 while maintaining full API coverage through discriminated unions
+and per-action parameter validation.
 
 Closes #123
 
@@ -1876,16 +2359,17 @@ authentication failures. This fix ensures proper encoding.
 Fixes #456
 
 # Documentation
-docs(readme): update authentication setup instructions
+docs(developer): update for v2.1 consolidated architecture
 
-Add clearer instructions for obtaining Bitbucket API tokens and configuring
-the .env file for both authentication methods.
+Add comprehensive documentation for action-based tool architecture,
+discriminated union types, and consolidated tool development patterns.
 
 # Refactoring
-refactor(error-handler): simplify retry logic
+refactor(tools): consolidate repository tools into single manage_repositories
 
-Consolidate retry logic into a single method and remove duplicate code.
-No functional changes.
+Consolidates list_repositories, get_repository, create_repository,
+update_repository, and delete_repository into a single tool with
+action-based routing. No functional changes.
 ```
 
 ---
@@ -2001,7 +2485,87 @@ describe('RepositoryClient', () => {
 });
 ```
 
-### 12.3 Manual Testing Procedures
+### 12.3 Testing Consolidated Tools (v2.1)
+
+Test action-based routing and discriminated union validation:
+
+```typescript
+// src/tools/__tests__/repository-tools.test.ts
+import { ManageRepositoriesTool } from '../repository-tools';
+import { BitbucketClient } from '../../clients/bitbucket-client';
+
+describe('ManageRepositoriesTool', () => {
+  let tool: ManageRepositoriesTool;
+  let mockClient: jest.Mocked<BitbucketClient>;
+
+  beforeEach(() => {
+    mockClient = {
+      repository: {
+        listRepositories: jest.fn(),
+        getRepository: jest.fn(),
+        createRepository: jest.fn(),
+        updateRepository: jest.fn(),
+        deleteRepository: jest.fn(),
+      }
+    } as any;
+
+    tool = new ManageRepositoriesTool(mockClient);
+  });
+
+  describe('Action Routing', () => {
+    it('should route list action to handleList', async () => {
+      mockClient.repository.listRepositories.mockResolvedValue([]);
+
+      await tool.execute({
+        action: 'list',
+        workspace: 'test-workspace'
+      });
+
+      expect(mockClient.repository.listRepositories).toHaveBeenCalledWith('test-workspace');
+    });
+
+    it('should route create action to handleCreate', async () => {
+      const mockRepo = { uuid: '{123}', name: 'new-repo' };
+      mockClient.repository.createRepository.mockResolvedValue(mockRepo);
+
+      await tool.execute({
+        action: 'create',
+        workspace: 'test-workspace',
+        name: 'new-repo',
+        is_private: true
+      });
+
+      expect(mockClient.repository.createRepository).toHaveBeenCalledWith(
+        'test-workspace',
+        'new-repo',
+        expect.objectContaining({ is_private: true })
+      );
+    });
+  });
+
+  describe('Parameter Validation', () => {
+    it('should validate list action requires workspace', async () => {
+      await expect(
+        tool.execute({ action: 'list' } as any)
+      ).rejects.toThrow(/workspace.*required/i);
+    });
+
+    it('should validate get action requires workspace and repo_slug', async () => {
+      await expect(
+        tool.execute({ action: 'get', workspace: 'test' } as any)
+      ).rejects.toThrow(/repo_slug.*required/i);
+    });
+
+    it('should validate create action requires workspace and name', async () => {
+      await expect(
+        tool.execute({ action: 'create', workspace: 'test' } as any)
+      ).rejects.toThrow(/name.*required/i);
+    });
+  });
+});
+```
+
+### 12.4 Manual Testing Procedures
 
 #### Testing Tool Execution
 
@@ -2018,8 +2582,25 @@ describe('RepositoryClient', () => {
 
 3. **Test with Claude Desktop**:
    - Add server to Claude config
-   - Test each tool manually
+   - Test each consolidated tool with different actions
    - Verify responses
+
+#### Testing Consolidated Tools with Actions
+
+```bash
+# Test workspace tool
+manage_workspaces action=list
+manage_workspaces action=get workspace=gohcl
+
+# Test repository tool
+manage_repositories action=list workspace=gohcl
+manage_repositories action=get workspace=gohcl repo_slug=bitbucket-mcp
+manage_repositories action=create workspace=gohcl name=test-repo is_private=true
+
+# Test branch tool
+manage_branches action=list workspace=gohcl repo_slug=bitbucket-mcp
+manage_branches action=create workspace=gohcl repo_slug=bitbucket-mcp branch_name=feature/test source_branch=develop
+```
 
 #### Testing Authentication
 
@@ -2053,20 +2634,21 @@ npm start
 # Should see retry attempts and eventual failure
 ```
 
-### 12.4 Performance Testing
+### 12.5 Performance Testing
 
 #### Load Testing
 
 ```typescript
-// Performance test script
+// Performance test script for consolidated tools
 async function loadTest() {
   const promises = [];
   const startTime = Date.now();
 
-  // Create 100 concurrent requests
+  // Create 100 concurrent requests with different actions
   for (let i = 0; i < 100; i++) {
+    const action = i % 2 === 0 ? 'list' : 'get';
     promises.push(
-      listRepositories('gohcl')
+      manageRepositories({ action, workspace: 'gohcl' })
     );
   }
 
@@ -2160,6 +2742,8 @@ node --inspect --max-old-space-size=512 dist/index.js
    - [ ] Tests are comprehensive
    - [ ] Documentation is updated
    - [ ] No security vulnerabilities
+   - [ ] Consolidated tools use action-based routing (v2.1)
+   - [ ] Discriminated unions used for type safety (v2.1)
 
 2. **Provide constructive feedback**:
    - Be specific and actionable
@@ -2173,13 +2757,14 @@ All contributions must include:
 
 1. **Unit tests** for new functions
 2. **Integration tests** for API operations
-3. **Documentation** updates
-4. **Manual testing** verification
+3. **Action routing tests** for consolidated tools (v2.1)
+4. **Documentation** updates
+5. **Manual testing** verification
 
 Minimum coverage requirements:
 - Core services: 80%
 - API clients: 70%
-- Tool modules: 70%
+- Consolidated tool modules: 70%
 - Utility functions: 90%
 
 ### 13.4 Documentation Updates
@@ -2187,12 +2772,14 @@ Minimum coverage requirements:
 Update documentation when:
 
 1. **Adding features**:
-   - Update CLAUDE.md with new tools
+   - Update CLAUDE.md with new tool actions
    - Update README.md with usage examples
+   - Update DEVELOPER.md with architecture changes (v2.1)
    - Add JSDoc comments to code
 
 2. **Changing APIs**:
    - Update type definitions
+   - Update discriminated union types (v2.1)
    - Update DEVELOPER.md if architecture changes
    - Note breaking changes in PR description
 
@@ -2252,6 +2839,7 @@ import { MyModule } from './my-module';     // ❌ Wrong
 ```bash
 # Solution: Check Zod schema matches TypeScript interface
 # Ensure z.infer<typeof Schema> matches manual type definition
+# For v2.1: Check discriminated union types match action schemas
 ```
 
 #### Runtime Module Errors
@@ -2281,6 +2869,41 @@ curl -u "username:$BITBUCKET_API_TOKEN" \
 printenv | grep BITBUCKET
 ```
 
+#### Consolidated Tool Action Routing Issues (v2.1)
+
+**Problem**: Action not routing to correct handler
+
+```typescript
+// Check action handler mapping in getHandlers()
+getHandlers(): Map<string, ToolHandler> {
+  const handlers = new Map();
+  handlers.set('list', this.handleList.bind(this));  // Ensure action matches
+  handlers.set('get', this.handleGet.bind(this));
+  // ...
+  return handlers;
+}
+
+// Verify action enum includes all actions
+type MyAction = 'list' | 'get' | 'create' | 'update' | 'delete';
+```
+
+**Problem**: Parameter validation failing for specific action
+
+```typescript
+// Check discriminated union schema includes action
+const ListArgsSchema = z.object({
+  action: z.literal('list'),  // Must match exact action
+  workspace: z.string().min(1)
+});
+
+// Verify union schema includes all action schemas
+const UnionSchema = z.discriminatedUnion('action', [
+  ListArgsSchema,
+  GetArgsSchema,
+  // ... all action schemas
+]);
+```
+
 ### 14.2 Debug Logging
 
 Enable detailed logging:
@@ -2289,7 +2912,7 @@ Enable detailed logging:
 # Debug level logging
 LOG_LEVEL=debug npm start
 
-# Structured logging with all metadata
+# Structured logging with all metadata (including action for v2.1)
 ENABLE_STRUCTURED_LOGGING=true npm start
 
 # File logging for analysis
@@ -2299,6 +2922,7 @@ npm start
 
 # Then analyze logs
 cat debug.log | jq '.operation' | sort | uniq -c
+cat debug.log | jq 'select(.action != null) | .action' | sort | uniq -c  # v2.1: See action distribution
 ```
 
 ### 14.3 Performance Profiling
@@ -2329,12 +2953,16 @@ node --inspect dist/index.js
 
 #### Request Timing
 
-Add timing to tools:
+Add timing to consolidated tools:
 ```typescript
 const startTime = Date.now();
 const result = await operation();
 const duration = Date.now() - startTime;
-this.logger.info('Operation completed', { duration });
+this.logger.info('Operation completed', {
+  tool: 'manage_repositories',
+  action: 'create',
+  duration
+});
 ```
 
 ### 14.4 Build Errors and Solutions
@@ -2353,6 +2981,7 @@ npm install
 ```bash
 # Solution: Check Zod schema validation
 # Ensure types match schemas
+# For v2.1: Verify discriminated union types are correct
 # Use z.infer<typeof Schema> for type safety
 ```
 
@@ -2402,8 +3031,8 @@ const data: any = unknownData;
 
 - **TypeScript Handbook**: https://www.typescriptlang.org/docs/handbook/
 - **Advanced Types**: https://www.typescriptlang.org/docs/handbook/2/types-from-types.html
+- **Discriminated Unions**: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions
 - **Module Resolution**: https://www.typescriptlang.org/docs/handbook/module-resolution.html
-- **Decorators**: https://www.typescriptlang.org/docs/handbook/decorators.html
 
 ### 15.4 Dependencies
 
@@ -2492,6 +3121,17 @@ rm -rf node_modules && npm install         # Reinstall deps
 LOG_LEVEL=debug npm start                  # Debug mode
 ```
 
+### v2.1 Consolidated Tools Reference
+
+| Tool Name | Actions | Replaces (v2.0) |
+|-----------|---------|-----------------|
+| `manage_workspaces` | list, get | list_workspaces, get_workspace |
+| `manage_repositories` | list, get, create, update, delete | list_repositories, get_repository, create_repository, update_repository, delete_repository |
+| `manage_branches` | list, get, create, delete, get_model, get_permissions, get_reviewers | list_branches, get_branch, create_branch, delete_branch, get_branching_model, get_branch_permissions, get_default_reviewers |
+| `manage_pull_requests` | list, get, create, approve, unapprove, merge, decline, list_comments, add_comment | list_pull_requests, get_pull_request, create_pull_request, approve_pull_request, unapprove_pull_request, merge_pull_request, decline_pull_request, add_comment, get_comments |
+| `query_commits` | list, get, get_diff, get_patch | list_commits, get_commit, get_commit_diff, get_commit_patch |
+| `manage_issues` | list, get, create, update, delete, search, get_changes, get_watchers, list_comments, get_comment, add_comment, update_comment, delete_comment, list_components, get_component, list_milestones, get_milestone, list_versions, get_version | 20+ individual issue tools |
+
 ### File Locations
 
 ```
@@ -2501,6 +3141,7 @@ Compiled Output:  dist/
 Logs:            logs/
 Documentation:   CLAUDE.md, README.md, DEVELOPER.md
 Tests:           src/__tests__/
+Consolidated Tools: src/tools/ (flat structure, 6 tool files)
 ```
 
 ---

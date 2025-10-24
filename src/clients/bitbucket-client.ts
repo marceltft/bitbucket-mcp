@@ -286,6 +286,13 @@ export class BitbucketClient {
   }
 
   /**
+   * @deprecated Use client.pullRequests.updatePullRequest() instead
+   */
+  async updatePullRequest(workspaceSlug: string, repoSlug: string, pullRequestId: number, payload: any) {
+    return this.pullRequests.updatePullRequest(workspaceSlug, repoSlug, pullRequestId, payload);
+  }
+
+  /**
    * @deprecated Use client.pullRequests.approvePullRequest() instead
    */
   async approvePullRequest(workspaceSlug: string, repoSlug: string, pullRequestId: number) {

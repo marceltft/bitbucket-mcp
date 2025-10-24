@@ -1,575 +1,635 @@
+/**
+ * @fileoverview Consolidated pull request management tool for v2.1.
+ *
+ * Replaces v2.0 tools: list_pull_requests, get_pull_request, create_pull_request,
+ * approve_pull_request, unapprove_pull_request, merge_pull_request, decline_pull_request
+ * Consolidates 7 tools into 1 with action-based routing.
+ */
+
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
-import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
-import { getConfig } from '../config.js';
+import { ConsolidatedBaseTool } from './consolidated-base-tool.js';
+import { ToolHandler, ToolResponse } from './base-tool.js';
 import { ToolCategory } from '../auth-capabilities.js';
+import {
+  PullRequestAction,
+  ManagePullRequestsArgsSchema,
+} from '../types/consolidated-tools.js';
+import { validateWithSchemaOrThrow, validateRequired } from '../utils/index.js';
 
 /**
- * Pull request and comment management tools for Bitbucket repositories.
+ * Consolidated pull request management tool for v2.1.
  *
- * Provides comprehensive pull request lifecycle management including creation,
- * review operations (approve/unapprove), merging, declining, and comment
- * management. This class is the core of collaborative code review workflows
- * in Bitbucket repositories.
+ * Provides unified pull request operations with action-based routing.
  *
- * Supported operations:
- * - Pull request CRUD operations
- * - Review workflow management (approve, merge, decline)
- * - Comment management for collaborative discussions
- * - State filtering and detailed information retrieval
+ * **Replaces v2.0 tools:**
+ * - list_pull_requests
+ * - get_pull_request
+ * - create_pull_request
+ * - approve_pull_request
+ * - unapprove_pull_request
+ * - merge_pull_request
+ * - decline_pull_request
+ *
+ * **Actions:**
+ * - `list`: List pull requests with optional state filtering
+ * - `get`: Get detailed pull request information
+ * - `create`: Create a new pull request
+ * - `approve`: Approve a pull request
+ * - `unapprove`: Remove approval from a pull request
+ * - `merge`: Merge an approved pull request
+ * - `decline`: Decline a pull request
  *
  * @example
  * ```typescript
- * const prTools = new PullRequestTools(bitbucketClient, oauthService);
- * const tools = prTools.getTools();
- * const handlers = prTools.getHandlers();
- * ```
+ * // List open pull requests
+ * const response = await tool.execute({
+ *   action: 'list',
+ *   workspaceSlug: 'my-workspace',
+ *   repoSlug: 'my-repo',
+ *   state: 'OPEN'
+ * });
  *
- * @since 1.0.0
+ * // Create a new pull request
+ * const response = await tool.execute({
+ *   action: 'create',
+ *   workspaceSlug: 'my-workspace',
+ *   repoSlug: 'my-repo',
+ *   title: 'Add feature X',
+ *   sourceBranch: 'feature/x',
+ *   destinationBranch: 'develop'
+ * });
+ *
+ * // Approve and merge a PR
+ * await tool.execute({
+ *   action: 'approve',
+ *   workspaceSlug: 'my-workspace',
+ *   repoSlug: 'my-repo',
+ *   pullRequestId: 42
+ * });
+ *
+ * await tool.execute({
+ *   action: 'merge',
+ *   workspaceSlug: 'my-workspace',
+ *   repoSlug: 'my-repo',
+ *   pullRequestId: 42
+ * });
+ * ```
  */
-export class PullRequestTools extends BaseTool {
-  /**
-   * Returns an array of MCP tool definitions for pull request operations.
-   *
-   * Defines nine core pull request management tools covering the complete
-   * lifecycle from creation to merging/declining, plus comment management
-   * for collaborative code reviews.
-   *
-   * Tools include:
-   * - list_pull_requests: List PRs with optional state filtering
-   * - get_pull_request: Get detailed PR information
-   * - create_pull_request: Create new PR between branches
-   * - approve_pull_request: Approve PR for merge
-   * - unapprove_pull_request: Remove approval
-   * - merge_pull_request: Merge approved PR
-   * - decline_pull_request: Decline/reject PR
-   * - add_comment: Add discussion comments
-   * - get_comments: Retrieve all PR comments
-   *
-   * @returns {Tool[]} Array of tool definitions with comprehensive input schemas
-   */
+export class ManagePullRequestsTool extends ConsolidatedBaseTool<PullRequestAction> {
   getTools(): Tool[] {
     return [
       {
-        name: 'list_pull_requests',
-        description: 'List pull requests for a repository',
+        name: 'manage_pull_requests',
+        description:
+          'Manage pull requests: list, get, create, update, approve, unapprove, merge, decline, or comment',
         inputSchema: {
           type: 'object',
           properties: {
+            action: {
+              type: 'string',
+              enum: ['list', 'get', 'create', 'update', 'approve', 'unapprove', 'merge', 'decline', 'list_comments', 'add_comment'],
+              description:
+                'Action to perform: list, get, create, update, approve, unapprove, merge, decline, list_comments, or add_comment',
+            },
             workspaceSlug: {
               type: 'string',
-              description: 'Workspace slug',
+              description: 'Workspace slug (required)',
             },
             repoSlug: {
               type: 'string',
-              description: 'Repository slug (name)',
+              description: 'Repository slug (required)',
             },
             state: {
               type: 'string',
               enum: ['OPEN', 'MERGED', 'DECLINED', 'SUPERSEDED'],
-              description: 'Filter by pull request state (optional)',
-            },
-          },
-          required: ['workspaceSlug', 'repoSlug'],
-        },
-      },
-      {
-        name: 'get_pull_request',
-        description: 'Get details of a specific pull request',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            workspaceSlug: {
-              type: 'string',
-              description: 'Workspace slug',
-            },
-            repoSlug: {
-              type: 'string',
-              description: 'Repository slug (name)',
+              description: 'PR state filter (optional for list)',
             },
             pullRequestId: {
               type: 'number',
-              description: 'Pull request ID',
-            },
-          },
-          required: ['workspaceSlug', 'repoSlug', 'pullRequestId'],
-        },
-      },
-      {
-        name: 'create_pull_request',
-        description: 'Create a new pull request',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            workspaceSlug: {
-              type: 'string',
-              description: 'Workspace slug',
-            },
-            repoSlug: {
-              type: 'string',
-              description: 'Repository slug (name)',
+              description: 'Pull request ID (required for get/update/approve/unapprove/merge/decline)',
             },
             title: {
               type: 'string',
-              description: 'Pull request title',
+              description: 'PR title (required for create)',
             },
             sourceBranch: {
               type: 'string',
-              description: 'Source branch name',
+              description: 'Source branch (required for create)',
             },
             destinationBranch: {
               type: 'string',
-              description: 'Destination branch name (default: main)',
-              default: 'main',
+              description: 'Destination branch (optional for create, defaults to main)',
             },
             description: {
               type: 'string',
-              description: 'Pull request description (optional)',
+              description: 'PR description (optional for create)',
             },
             closeSourceBranch: {
               type: 'boolean',
-              description: 'Automatically close source branch when PR is merged (optional, uses server config default)',
-            },
-          },
-          required: ['workspaceSlug', 'repoSlug', 'title', 'sourceBranch'],
-        },
-      },
-      {
-        name: 'approve_pull_request',
-        description: 'Approve a pull request',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            workspaceSlug: {
-              type: 'string',
-              description: 'Workspace slug',
-            },
-            repoSlug: {
-              type: 'string',
-              description: 'Repository slug (name)',
-            },
-            pullRequestId: {
-              type: 'number',
-              description: 'Pull request ID',
-            },
-          },
-          required: ['workspaceSlug', 'repoSlug', 'pullRequestId'],
-        },
-      },
-      {
-        name: 'unapprove_pull_request',
-        description: 'Remove approval from a pull request',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            workspaceSlug: {
-              type: 'string',
-              description: 'Workspace slug',
-            },
-            repoSlug: {
-              type: 'string',
-              description: 'Repository slug (name)',
-            },
-            pullRequestId: {
-              type: 'number',
-              description: 'Pull request ID',
-            },
-          },
-          required: ['workspaceSlug', 'repoSlug', 'pullRequestId'],
-        },
-      },
-      {
-        name: 'merge_pull_request',
-        description: 'Merge a pull request',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            workspaceSlug: {
-              type: 'string',
-              description: 'Workspace slug',
-            },
-            repoSlug: {
-              type: 'string',
-              description: 'Repository slug (name)',
-            },
-            pullRequestId: {
-              type: 'number',
-              description: 'Pull request ID',
-            },
-          },
-          required: ['workspaceSlug', 'repoSlug', 'pullRequestId'],
-        },
-      },
-      {
-        name: 'decline_pull_request',
-        description: 'Decline a pull request',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            workspaceSlug: {
-              type: 'string',
-              description: 'Workspace slug',
-            },
-            repoSlug: {
-              type: 'string',
-              description: 'Repository slug (name)',
-            },
-            pullRequestId: {
-              type: 'number',
-              description: 'Pull request ID',
-            },
-          },
-          required: ['workspaceSlug', 'repoSlug', 'pullRequestId'],
-        },
-      },
-      {
-        name: 'add_comment',
-        description: 'Add a comment to a pull request',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            workspaceSlug: {
-              type: 'string',
-              description: 'Workspace slug',
-            },
-            repoSlug: {
-              type: 'string',
-              description: 'Repository slug (name)',
-            },
-            pullRequestId: {
-              type: 'number',
-              description: 'Pull request ID',
+              description: 'Auto-close source branch on merge (optional for create)',
             },
             content: {
               type: 'string',
-              description: 'Comment content',
+              description: 'Comment content (required for add_comment)',
             },
           },
-          required: ['workspaceSlug', 'repoSlug', 'pullRequestId', 'content'],
-        },
-      },
-      {
-        name: 'get_comments',
-        description: 'Get comments for a pull request',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            workspaceSlug: {
-              type: 'string',
-              description: 'Workspace slug',
-            },
-            repoSlug: {
-              type: 'string',
-              description: 'Repository slug (name)',
-            },
-            pullRequestId: {
-              type: 'number',
-              description: 'Pull request ID',
-            },
-          },
-          required: ['workspaceSlug', 'repoSlug', 'pullRequestId'],
+          required: ['action', 'workspaceSlug', 'repoSlug'],
         },
       },
     ];
   }
 
-  /**
-   * Returns a map of handler functions for pull request operations.
-   *
-   * Each handler implements the business logic for specific PR operations,
-   * including proper error handling, input validation, and response formatting.
-   * Handlers coordinate between the Bitbucket API client and the MCP protocol.
-   *
-   * @returns {Map<string, ToolHandler>} Map of tool names to their handler functions
-   */
-  getHandlers(): Map<string, ToolHandler> {
-    const handlers = new Map<string, ToolHandler>();
-
-    /**
-     * Handler for listing pull requests in a repository.
-     *
-     * Retrieves a paginated list of pull requests with optional state filtering.
-     * Supports filtering by OPEN, MERGED, DECLINED, or SUPERSEDED states.
-     * Without state filter, returns all pull requests regardless of state.
-     *
-     * @param args - Repository identifiers and optional state filter
-     * @returns Promise resolving to an array of pull request objects
-     */
-    handlers.set('list_pull_requests', async (args: {
-      workspaceSlug: string;
-      repoSlug: string;
-      state?: string;
-    }): Promise<ToolResponse> => {
-      try {
-        const { workspaceSlug, repoSlug, state } = args;
-        // Build query parameters for optional state filtering
-        const params: Record<string, string> = {};
-        if (state) {
-          params.state = state; // Filter by specific PR state (OPEN, MERGED, etc.)
-        }
-        // Fetch all pull requests with optional filtering (all pages)
-        const pullRequests = await this.client.getAllPullRequests(workspaceSlug, repoSlug, params);
-        return this.createSuccessResponse(pullRequests);
-      } catch (error) {
-        return this.createErrorResponse(error, 'list_pull_requests');
-      }
-    });
-
-    /**
-     * Handler for retrieving detailed information about a specific pull request.
-     *
-     * Returns comprehensive PR metadata including title, description, source/destination
-     * branches, author information, creation/update dates, approval status, and
-     * merge state. Essential for understanding PR context before operations.
-     *
-     * @param args - Repository identifiers and pull request ID
-     * @returns Promise resolving to detailed pull request object
-     * @throws Will throw an error if the pull request does not exist
-     */
-    handlers.set('get_pull_request', async (args: {
-      workspaceSlug: string;
-      repoSlug: string;
-      pullRequestId: number;
-    }): Promise<ToolResponse> => {
-      try {
-        const { workspaceSlug, repoSlug, pullRequestId } = args;
-        // Retrieve comprehensive pull request information
-        const pullRequest = await this.client.getPullRequest(workspaceSlug, repoSlug, pullRequestId);
-        return this.createSuccessResponse(pullRequest);
-      } catch (error) {
-        return this.createErrorResponse(error, 'get_pull_request');
-      }
-    });
-
-    /**
-     * Handler for creating a new pull request between branches.
-     *
-     * Creates a pull request to merge changes from a source branch into a
-     * destination branch. Defaults to 'main' as the destination if not specified.
-     * The PR will include all commits that exist in the source branch but not
-     * in the destination branch.
-     *
-     * @param args - PR creation parameters including title, branches, and optional description
-     * @returns Promise resolving to the newly created pull request object
-     * @throws Will throw an error if branches don't exist or cannot be merged
-     */
-    handlers.set('create_pull_request', async (args: {
-      workspaceSlug: string;
-      repoSlug: string;
-      title: string;
-      sourceBranch: string;
-      destinationBranch?: string;
-      description?: string;
-      closeSourceBranch?: boolean;
-    }): Promise<ToolResponse> => {
-      try {
-        const { workspaceSlug, repoSlug, title, sourceBranch, destinationBranch = 'main', description, closeSourceBranch } = args;
-
-        // Get the configuration to determine auto-close behavior
-        const config = getConfig();
-        const shouldCloseSourceBranch = closeSourceBranch ?? config.getServerConfig().pullRequest.autoCloseBranchOnMerge;
-
-        // Construct the pull request payload with branch references
-        const payload = {
-          title,
-          description: description || '', // Empty description if not provided
-          source: {
-            branch: {
-              name: sourceBranch, // Branch containing changes to merge
-            },
-          },
-          destination: {
-            branch: {
-              name: destinationBranch, // Target branch for the merge
-            },
-          },
-          close_source_branch: shouldCloseSourceBranch, // Bitbucket API field for auto-close
-        };
-
-        // Create the pull request via Bitbucket API
-        const pullRequest = await this.client.createPullRequest(workspaceSlug, repoSlug, payload);
-        return this.createSuccessResponse(pullRequest);
-      } catch (error) {
-        return this.createErrorResponse(error, 'create_pull_request');
-      }
-    });
-
-    /**
-     * Handler for approving a pull request.
-     *
-     * Adds the current user's approval to the pull request, indicating that
-     * the changes have been reviewed and are acceptable for merging. This is
-     * part of the code review workflow and may be required before merging
-     * depending on repository settings.
-     *
-     * @param args - Repository identifiers and pull request ID
-     * @returns Promise resolving to a success message
-     * @throws Will throw an error if PR doesn't exist or user cannot approve
-     */
-    handlers.set('approve_pull_request', async (args: {
-      workspaceSlug: string;
-      repoSlug: string;
-      pullRequestId: number;
-    }): Promise<ToolResponse> => {
-      try {
-        const { workspaceSlug, repoSlug, pullRequestId } = args;
-        // Add the current user's approval to the pull request
-        await this.client.approvePullRequest(workspaceSlug, repoSlug, pullRequestId);
-        return this.createTextResponse(`Pull request ${pullRequestId} approved successfully`);
-      } catch (error) {
-        return this.createErrorResponse(error, 'approve_pull_request');
-      }
-    });
-
-    /**
-     * Handler for removing approval from a pull request.
-     *
-     * Removes the current user's approval from the pull request. This might
-     * be necessary if new commits are added that require re-review, or if
-     * the reviewer changes their mind about the changes.
-     *
-     * @param args - Repository identifiers and pull request ID
-     * @returns Promise resolving to a success message
-     * @throws Will throw an error if PR doesn't exist or user hasn't approved
-     */
-    handlers.set('unapprove_pull_request', async (args: {
-      workspaceSlug: string;
-      repoSlug: string;
-      pullRequestId: number;
-    }): Promise<ToolResponse> => {
-      try {
-        const { workspaceSlug, repoSlug, pullRequestId } = args;
-        // Remove the current user's approval from the pull request
-        await this.client.unapprovePullRequest(workspaceSlug, repoSlug, pullRequestId);
-        return this.createTextResponse(`Pull request ${pullRequestId} approval removed successfully`);
-      } catch (error) {
-        return this.createErrorResponse(error, 'unapprove_pull_request');
-      }
-    });
-
-    /**
-     * Handler for merging an approved pull request.
-     *
-     * Merges the changes from the source branch into the destination branch,
-     * completing the pull request workflow. This operation permanently
-     * integrates the changes and typically updates the destination branch.
-     * May require approvals depending on repository settings.
-     *
-     * @param args - Repository identifiers and pull request ID
-     * @returns Promise resolving to the merged pull request object
-     * @throws Will throw an error if PR cannot be merged (conflicts, lack of approvals, etc.)
-     */
-    handlers.set('merge_pull_request', async (args: {
-      workspaceSlug: string;
-      repoSlug: string;
-      pullRequestId: number;
-    }): Promise<ToolResponse> => {
-      try {
-        const { workspaceSlug, repoSlug, pullRequestId } = args;
-        // Merge the pull request and integrate changes into destination branch
-        const mergedPR = await this.client.mergePullRequest(workspaceSlug, repoSlug, pullRequestId);
-        return this.createSuccessResponse(mergedPR);
-      } catch (error) {
-        return this.createErrorResponse(error, 'merge_pull_request');
-      }
-    });
-
-    /**
-     * Handler for declining/rejecting a pull request.
-     *
-     * Declines the pull request, preventing it from being merged and marking
-     * it as rejected. This is typically used when changes are not acceptable
-     * or when the PR is no longer needed. The PR remains visible for reference
-     * but cannot be merged.
-     *
-     * @param args - Repository identifiers and pull request ID
-     * @returns Promise resolving to the declined pull request object
-     * @throws Will throw an error if PR doesn't exist or cannot be declined
-     */
-    handlers.set('decline_pull_request', async (args: {
-      workspaceSlug: string;
-      repoSlug: string;
-      pullRequestId: number;
-    }): Promise<ToolResponse> => {
-      try {
-        const { workspaceSlug, repoSlug, pullRequestId } = args;
-        // Decline the pull request, marking it as rejected
-        const declinedPR = await this.client.declinePullRequest(workspaceSlug, repoSlug, pullRequestId);
-        return this.createSuccessResponse(declinedPR);
-      } catch (error) {
-        return this.createErrorResponse(error, 'decline_pull_request');
-      }
-    });
-
-    /**
-     * Handler for adding a comment to a pull request.
-     *
-     * Adds a discussion comment to the pull request for collaborative code
-     * review. Comments can include feedback, questions, suggestions, or
-     * general discussion about the proposed changes. Supports markdown
-     * formatting in the content.
-     *
-     * @param args - Repository identifiers, pull request ID, and comment content
-     * @returns Promise resolving to the created comment object
-     * @throws Will throw an error if PR doesn't exist or comment cannot be added
-     */
-    handlers.set('add_comment', async (args: {
-      workspaceSlug: string;
-      repoSlug: string;
-      pullRequestId: number;
-      content: string;
-    }): Promise<ToolResponse> => {
-      try {
-        const { workspaceSlug, repoSlug, pullRequestId, content } = args;
-        // Construct comment payload with raw content (supports markdown)
-        const payload = {
-          content: {
-            raw: content, // Raw content that may include markdown formatting
-          },
-        };
-        // Add the comment to the pull request
-        const comment = await this.client.addComment(workspaceSlug, repoSlug, pullRequestId, payload);
-        return this.createSuccessResponse(comment);
-      } catch (error) {
-        return this.createErrorResponse(error, 'add_comment');
-      }
-    });
-
-    /**
-     * Handler for retrieving all comments from a pull request.
-     *
-     * Fetches all discussion comments associated with the pull request,
-     * including author information, timestamps, and content. Comments are
-     * returned in chronological order and include both general comments
-     * and inline code review comments.
-     *
-     * @param args - Repository identifiers and pull request ID
-     * @returns Promise resolving to an array of comment objects
-     * @throws Will throw an error if the pull request does not exist
-     */
-    handlers.set('get_comments', async (args: {
-      workspaceSlug: string;
-      repoSlug: string;
-      pullRequestId: number;
-    }): Promise<ToolResponse> => {
-      try {
-        const { workspaceSlug, repoSlug, pullRequestId } = args;
-        // Retrieve all comments for the specified pull request (all pages)
-        const comments = await this.client.getAllComments(workspaceSlug, repoSlug, pullRequestId);
-        return this.createSuccessResponse(comments);
-      } catch (error) {
-        return this.createErrorResponse(error, 'get_comments');
-      }
-    });
-
-    return handlers;
+  getToolCategory(): ToolCategory {
+    return ToolCategory.PULL_REQUEST;
   }
 
   /**
-   * Returns the tool category for this tool module.
+   * Gets the handler function for a specific action.
    *
-   * @returns ToolCategory.PULL_REQUEST indicating this module provides pull request tools
+   * Maps action names to their corresponding handler functions.
+   * This is used internally by handleAction() for action-based routing.
+   *
+   * @param action - The action to get a handler for
+   * @returns The handler function for this action, or null if action is unknown
    */
-  getToolCategory(): ToolCategory {
-    return ToolCategory.PULL_REQUEST;
+  protected getActionHandler(action: PullRequestAction): ToolHandler | null {
+    const actionHandlers: Record<PullRequestAction, ToolHandler> = {
+      'list': this.handleListPullRequests.bind(this),
+      'get': this.handleGetPullRequest.bind(this),
+      'create': this.handleCreatePullRequest.bind(this),
+      'update': this.handleUpdatePullRequest.bind(this),
+      'approve': this.handleApprovePullRequest.bind(this),
+      'unapprove': this.handleUnapprovePullRequest.bind(this),
+      'merge': this.handleMergePullRequest.bind(this),
+      'decline': this.handleDeclinePullRequest.bind(this),
+      'list_comments': this.handleListPRComments.bind(this),
+      'add_comment': this.handleAddPRComment.bind(this),
+    };
+    return actionHandlers[action] || null;
+  }
+
+  protected validateActionParams(action: PullRequestAction, args: Record<string, any>): void {
+    // All actions require workspace and repo
+    validateRequired(args, ['workspaceSlug', 'repoSlug'], `manage_pull_requests.${action}`);
+
+    switch (action) {
+      case 'list':
+      case 'list_comments':
+        // Only requires workspace and repo (and pullRequestId for list_comments)
+        if (action === 'list_comments') {
+          validateRequired(args, ['pullRequestId'], `manage_pull_requests.${action}`);
+        }
+        break;
+      case 'get':
+      case 'approve':
+      case 'unapprove':
+      case 'merge':
+      case 'decline':
+        validateRequired(args, ['pullRequestId'], `manage_pull_requests.${action}`);
+        break;
+      case 'create':
+        validateRequired(args, ['title', 'sourceBranch'], `manage_pull_requests.${action}`);
+        break;
+      case 'update':
+        validateRequired(args, ['pullRequestId'], `manage_pull_requests.${action}`);
+        // At least title or description must be provided
+        if (!args.title && !args.description) {
+          throw new Error('At least one of title or description must be provided for update action');
+        }
+        break;
+      case 'add_comment':
+        validateRequired(args, ['pullRequestId', 'content'], `manage_pull_requests.${action}`);
+        break;
+    }
+  }
+
+  /**
+   * Handler for listing pull requests in a repository.
+   *
+   * @param args - Tool arguments (workspace, repo, optional state filter)
+   * @returns List of pull requests with metadata
+   */
+  private async handleListPullRequests(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManagePullRequestsArgsSchema,
+          args,
+          'manage_pull_requests.list'
+        );
+
+        const typedArgs = args as Record<string, string | undefined>;
+
+        // Build query parameters from optional filters
+        const params: Record<string, string> = {};
+        if (typedArgs.state) {
+          params.state = typedArgs.state;
+        }
+
+        // Fetch pull requests
+        const result = await this.client.getPullRequests(
+          typedArgs.workspaceSlug || '',
+          typedArgs.repoSlug || '',
+          params
+        );
+
+        return {
+          pullRequests: result.values,
+          count: result.values.length,
+          page: result.page || 1,
+          pageLen: result.pagelen || result.values.length,
+          nextUrl: result.next,
+        };
+      },
+      {
+        toolName: 'manage_pull_requests',
+        operationName: 'list_pull_requests',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for getting detailed information about a pull request.
+   *
+   * @param args - Tool arguments (must include pullRequestId)
+   * @returns Detailed PR information
+   */
+  private async handleGetPullRequest(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManagePullRequestsArgsSchema,
+          args,
+          'manage_pull_requests.get'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Fetch PR details
+        const pr = await this.client.getPullRequest(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.pullRequestId as number
+        );
+
+        return pr;
+      },
+      {
+        toolName: 'manage_pull_requests',
+        operationName: 'get_pull_request',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for creating a new pull request.
+   *
+   * @param args - Tool arguments (must include title and sourceBranch)
+   * @returns Created PR information
+   */
+  private async handleCreatePullRequest(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManagePullRequestsArgsSchema,
+          args,
+          'manage_pull_requests.create'
+        );
+
+        const typedArgs = args as Record<string, unknown>;
+
+        // Build PR creation payload
+        const payload: Record<string, unknown> = {
+          title: typedArgs.title,
+          source: {
+            branch: {
+              name: typedArgs.sourceBranch,
+            },
+          },
+        };
+
+        if (typedArgs.destinationBranch) {
+          payload.destination = {
+            branch: {
+              name: typedArgs.destinationBranch,
+            },
+          };
+        }
+
+        if (typedArgs.description) {
+          payload.description = typedArgs.description;
+        }
+
+        if (typedArgs.closeSourceBranch !== undefined) {
+          payload.close_source_on_merge = typedArgs.closeSourceBranch;
+        }
+
+        // Create PR
+        const pr = await this.client.createPullRequest(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          payload
+        );
+
+        return pr;
+      },
+      {
+        toolName: 'manage_pull_requests',
+        operationName: 'create_pull_request',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for updating a pull request.
+   *
+   * @param args - Tool arguments (must include pullRequestId, and title or description)
+   * @returns Updated PR information
+   */
+  private async handleUpdatePullRequest(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManagePullRequestsArgsSchema,
+          args,
+          'manage_pull_requests.update'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Build update payload with provided fields
+        const payload: Record<string, unknown> = {};
+
+        if (typedArgs.title) {
+          payload.title = typedArgs.title;
+        }
+
+        if (typedArgs.description) {
+          payload.description = typedArgs.description;
+        }
+
+        // Update PR
+        const pr = await this.client.updatePullRequest(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.pullRequestId as number,
+          payload
+        );
+
+        return pr;
+      },
+      {
+        toolName: 'manage_pull_requests',
+        operationName: 'update_pull_request',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for approving a pull request.
+   *
+   * @param args - Tool arguments (must include pullRequestId)
+   * @returns Approval confirmation
+   */
+  private async handleApprovePullRequest(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManagePullRequestsArgsSchema,
+          args,
+          'manage_pull_requests.approve'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Approve PR
+        await this.client.approvePullRequest(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.pullRequestId as number
+        );
+
+        return {
+          status: 'approved',
+          pullRequestId: typedArgs.pullRequestId,
+          message: `Pull request ${typedArgs.pullRequestId} approved successfully`,
+        };
+      },
+      {
+        toolName: 'manage_pull_requests',
+        operationName: 'approve_pull_request',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for removing approval from a pull request.
+   *
+   * @param args - Tool arguments (must include pullRequestId)
+   * @returns Unapproval confirmation
+   */
+  private async handleUnapprovePullRequest(
+    args: Record<string, unknown>
+  ): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManagePullRequestsArgsSchema,
+          args,
+          'manage_pull_requests.unapprove'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Unapprove PR
+        await this.client.unapprovePullRequest(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.pullRequestId as number
+        );
+
+        return {
+          status: 'unapproved',
+          pullRequestId: typedArgs.pullRequestId,
+          message: `Approval removed from pull request ${typedArgs.pullRequestId}`,
+        };
+      },
+      {
+        toolName: 'manage_pull_requests',
+        operationName: 'unapprove_pull_request',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for merging a pull request.
+   *
+   * @param args - Tool arguments (must include pullRequestId)
+   * @returns Merge confirmation
+   */
+  private async handleMergePullRequest(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManagePullRequestsArgsSchema,
+          args,
+          'manage_pull_requests.merge'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Merge PR
+        await this.client.mergePullRequest(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.pullRequestId as number
+        );
+
+        return {
+          status: 'merged',
+          pullRequestId: typedArgs.pullRequestId,
+          message: `Pull request ${typedArgs.pullRequestId} merged successfully`,
+        };
+      },
+      {
+        toolName: 'manage_pull_requests',
+        operationName: 'merge_pull_request',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for declining a pull request.
+   *
+   * @param args - Tool arguments (must include pullRequestId)
+   * @returns Decline confirmation
+   */
+  private async handleDeclinePullRequest(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManagePullRequestsArgsSchema,
+          args,
+          'manage_pull_requests.decline'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Decline PR
+        await this.client.declinePullRequest(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.pullRequestId as number
+        );
+
+        return {
+          status: 'declined',
+          pullRequestId: typedArgs.pullRequestId,
+          message: `Pull request ${typedArgs.pullRequestId} declined`,
+        };
+      },
+      {
+        toolName: 'manage_pull_requests',
+        operationName: 'decline_pull_request',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for listing comments on a pull request.
+   *
+   * @param args - Tool arguments (must include pullRequestId)
+   * @returns List of comments on the PR
+   */
+  private async handleListPRComments(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManagePullRequestsArgsSchema,
+          args,
+          'manage_pull_requests.list_comments'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Fetch PR comments
+        const result = await this.client.getComments(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.pullRequestId as number
+        );
+
+        return {
+          comments: result.values || [],
+          count: (result.values || []).length,
+          page: result.page || 1,
+          pageLen: result.pagelen || (result.values || []).length,
+          nextUrl: result.next,
+        };
+      },
+      {
+        toolName: 'manage_pull_requests',
+        operationName: 'list_pr_comments',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for adding a comment to a pull request.
+   *
+   * @param args - Tool arguments (must include pullRequestId and content)
+   * @returns Created comment information
+   */
+  private async handleAddPRComment(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManagePullRequestsArgsSchema,
+          args,
+          'manage_pull_requests.add_comment'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Add comment with proper payload format
+        const comment = await this.client.addComment(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.pullRequestId as number,
+          {
+            content: {
+              raw: typedArgs.content as string,
+              markup: 'markdown'
+            }
+          }
+        );
+
+        return comment;
+      },
+      {
+        toolName: 'manage_pull_requests',
+        operationName: 'add_pr_comment',
+        args,
+      }
+    );
   }
 }
