@@ -139,29 +139,32 @@ export class ManagePullRequestsTool extends ConsolidatedBaseTool<PullRequestActi
     ];
   }
 
-  getHandlers(): Map<string, ToolHandler> {
-    const handlers = new Map<string, ToolHandler>();
-
-    handlers.set('list', this.handleListPullRequests.bind(this));
-    handlers.set('get', this.handleGetPullRequest.bind(this));
-    handlers.set('create', this.handleCreatePullRequest.bind(this));
-    handlers.set('approve', this.handleApprovePullRequest.bind(this));
-    handlers.set('unapprove', this.handleUnapprovePullRequest.bind(this));
-    handlers.set('merge', this.handleMergePullRequest.bind(this));
-    handlers.set('decline', this.handleDeclinePullRequest.bind(this));
-    handlers.set('list_comments', this.handleListPRComments.bind(this));
-    handlers.set('add_comment', this.handleAddPRComment.bind(this));
-
-    return handlers;
-  }
-
   getToolCategory(): ToolCategory {
     return ToolCategory.PULL_REQUEST;
   }
 
+  /**
+   * Gets the handler function for a specific action.
+   *
+   * Maps action names to their corresponding handler functions.
+   * This is used internally by handleAction() for action-based routing.
+   *
+   * @param action - The action to get a handler for
+   * @returns The handler function for this action, or null if action is unknown
+   */
   protected getActionHandler(action: PullRequestAction): ToolHandler | null {
-    const handlers = this.getHandlers();
-    return handlers.get(action) || null;
+    const actionHandlers: Record<PullRequestAction, ToolHandler> = {
+      'list': this.handleListPullRequests.bind(this),
+      'get': this.handleGetPullRequest.bind(this),
+      'create': this.handleCreatePullRequest.bind(this),
+      'approve': this.handleApprovePullRequest.bind(this),
+      'unapprove': this.handleUnapprovePullRequest.bind(this),
+      'merge': this.handleMergePullRequest.bind(this),
+      'decline': this.handleDeclinePullRequest.bind(this),
+      'list_comments': this.handleListPRComments.bind(this),
+      'add_comment': this.handleAddPRComment.bind(this),
+    };
+    return actionHandlers[action] || null;
   }
 
   protected validateActionParams(action: PullRequestAction, args: Record<string, any>): void {

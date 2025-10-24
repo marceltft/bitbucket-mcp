@@ -68,22 +68,16 @@ export class ManageWorkspacesTool extends ConsolidatedBaseTool<WorkspaceAction> 
     ];
   }
 
-  getHandlers(): Map<string, ToolHandler> {
-    const handlers = new Map<string, ToolHandler>();
-
-    handlers.set('list', this.handleListWorkspaces.bind(this));
-    handlers.set('get', this.handleGetWorkspace.bind(this));
-
-    return handlers;
-  }
-
   getToolCategory(): ToolCategory {
     return ToolCategory.WORKSPACE;
   }
 
   protected getActionHandler(action: WorkspaceAction): ToolHandler | null {
-    const handlers = this.getHandlers();
-    return handlers.get(action) || null;
+    const actionHandlers: Record<WorkspaceAction, ToolHandler> = {
+      'list': this.handleListWorkspaces.bind(this),
+      'get': this.handleGetWorkspace.bind(this),
+    };
+    return actionHandlers[action] || null;
   }
 
   protected validateActionParams(action: WorkspaceAction, args: Record<string, any>): void {

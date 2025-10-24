@@ -97,27 +97,21 @@ export class ManageBranchesTool extends ConsolidatedBaseTool<BranchAction> {
     ];
   }
 
-  getHandlers(): Map<string, ToolHandler> {
-    const handlers = new Map<string, ToolHandler>();
-
-    handlers.set('list', this.handleListBranches.bind(this));
-    handlers.set('get', this.handleGetBranch.bind(this));
-    handlers.set('create', this.handleCreateBranch.bind(this));
-    handlers.set('delete', this.handleDeleteBranch.bind(this));
-    handlers.set('get_model', this.handleGetBranchingModel.bind(this));
-    handlers.set('get_permissions', this.handleGetBranchPermissions.bind(this));
-    handlers.set('get_reviewers', this.handleGetDefaultReviewers.bind(this));
-
-    return handlers;
-  }
-
   getToolCategory(): ToolCategory {
     return ToolCategory.REPOSITORY;
   }
 
   protected getActionHandler(action: BranchAction): ToolHandler | null {
-    const handlers = this.getHandlers();
-    return handlers.get(action) || null;
+    const actionHandlers: Record<BranchAction, ToolHandler> = {
+      'list': this.handleListBranches.bind(this),
+      'get': this.handleGetBranch.bind(this),
+      'create': this.handleCreateBranch.bind(this),
+      'delete': this.handleDeleteBranch.bind(this),
+      'get_model': this.handleGetBranchingModel.bind(this),
+      'get_permissions': this.handleGetBranchPermissions.bind(this),
+      'get_reviewers': this.handleGetDefaultReviewers.bind(this),
+    };
+    return actionHandlers[action] || null;
   }
 
   protected validateActionParams(action: BranchAction, args: Record<string, any>): void {

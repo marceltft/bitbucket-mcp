@@ -124,24 +124,18 @@ export class QueryCommitsTool extends ConsolidatedBaseTool<CommitAction> {
     ];
   }
 
-  getHandlers(): Map<string, ToolHandler> {
-    const handlers = new Map<string, ToolHandler>();
-
-    handlers.set('list', this.handleListCommits.bind(this));
-    handlers.set('get', this.handleGetCommit.bind(this));
-    handlers.set('get_diff', this.handleGetCommitDiff.bind(this));
-    handlers.set('get_patch', this.handleGetCommitPatch.bind(this));
-
-    return handlers;
-  }
-
   getToolCategory(): ToolCategory {
     return ToolCategory.REPOSITORY;
   }
 
   protected getActionHandler(action: CommitAction): ToolHandler | null {
-    const handlers = this.getHandlers();
-    return handlers.get(action) || null;
+    const actionHandlers: Record<CommitAction, ToolHandler> = {
+      'list': this.handleListCommits.bind(this),
+      'get': this.handleGetCommit.bind(this),
+      'get_diff': this.handleGetCommitDiff.bind(this),
+      'get_patch': this.handleGetCommitPatch.bind(this),
+    };
+    return actionHandlers[action] || null;
   }
 
   protected validateActionParams(action: CommitAction, args: Record<string, any>): void {

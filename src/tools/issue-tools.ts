@@ -182,44 +182,38 @@ export class ManageIssuesTool extends ConsolidatedBaseTool<IssueAction> {
     ];
   }
 
-  getHandlers(): Map<string, ToolHandler> {
-    const handlers = new Map<string, ToolHandler>();
-
-    // Issue operations
-    handlers.set('list', this.handleListIssues.bind(this));
-    handlers.set('get', this.handleGetIssue.bind(this));
-    handlers.set('create', this.handleCreateIssue.bind(this));
-    handlers.set('update', this.handleUpdateIssue.bind(this));
-    handlers.set('delete', this.handleDeleteIssue.bind(this));
-    handlers.set('search', this.handleSearchIssues.bind(this));
-    handlers.set('get_changes', this.handleGetIssueChanges.bind(this));
-    handlers.set('get_watchers', this.handleGetIssueWatchers.bind(this));
-
-    // Comment operations
-    handlers.set('list_comments', this.handleListComments.bind(this));
-    handlers.set('get_comment', this.handleGetComment.bind(this));
-    handlers.set('add_comment', this.handleAddComment.bind(this));
-    handlers.set('update_comment', this.handleUpdateComment.bind(this));
-    handlers.set('delete_comment', this.handleDeleteComment.bind(this));
-
-    // Metadata operations
-    handlers.set('list_components', this.handleListComponents.bind(this));
-    handlers.set('get_component', this.handleGetComponent.bind(this));
-    handlers.set('list_milestones', this.handleListMilestones.bind(this));
-    handlers.set('get_milestone', this.handleGetMilestone.bind(this));
-    handlers.set('list_versions', this.handleListVersions.bind(this));
-    handlers.set('get_version', this.handleGetVersion.bind(this));
-
-    return handlers;
-  }
-
   getToolCategory(): ToolCategory {
     return ToolCategory.ISSUE;
   }
 
   protected getActionHandler(action: IssueAction): ToolHandler | null {
-    const handlers = this.getHandlers();
-    return handlers.get(action) || null;
+    const actionHandlers: Record<IssueAction, ToolHandler> = {
+      // Issue operations
+      'list': this.handleListIssues.bind(this),
+      'get': this.handleGetIssue.bind(this),
+      'create': this.handleCreateIssue.bind(this),
+      'update': this.handleUpdateIssue.bind(this),
+      'delete': this.handleDeleteIssue.bind(this),
+      'search': this.handleSearchIssues.bind(this),
+      'get_changes': this.handleGetIssueChanges.bind(this),
+      'get_watchers': this.handleGetIssueWatchers.bind(this),
+
+      // Comment operations
+      'list_comments': this.handleListComments.bind(this),
+      'get_comment': this.handleGetComment.bind(this),
+      'add_comment': this.handleAddComment.bind(this),
+      'update_comment': this.handleUpdateComment.bind(this),
+      'delete_comment': this.handleDeleteComment.bind(this),
+
+      // Metadata operations
+      'list_components': this.handleListComponents.bind(this),
+      'get_component': this.handleGetComponent.bind(this),
+      'list_milestones': this.handleListMilestones.bind(this),
+      'get_milestone': this.handleGetMilestone.bind(this),
+      'list_versions': this.handleListVersions.bind(this),
+      'get_version': this.handleGetVersion.bind(this),
+    };
+    return actionHandlers[action] || null;
   }
 
   protected validateActionParams(action: IssueAction, args: Record<string, any>): void {

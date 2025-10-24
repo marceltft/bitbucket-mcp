@@ -14,6 +14,7 @@
  */
 
 import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
+import { Tool } from '@modelcontextprotocol/sdk/types.js';
 
 /**
  * Abstract base class for consolidated tools with action-based routing.
@@ -58,6 +59,43 @@ import { BaseTool, ToolHandler, ToolResponse } from './base-tool.js';
  * ```
  */
 export abstract class ConsolidatedBaseTool<TAction extends string> extends BaseTool {
+  /**
+   * Gets the handlers for this consolidated tool.
+   *
+   * Returns a map with the tool name as key, delegating to action-based routing.
+   * This implementation automatically wraps action handlers so they work with the
+   * MCP protocol's tool name-based invocation system.
+   *
+   * @returns Map from tool name to the main consolidated handler
+   */
+  getHandlers(): Map<string, ToolHandler> {
+    const handlers = new Map<string, ToolHandler>();
+    const tools = this.getTools();
+
+    if (tools.length === 0) {
+      throw new Error('Consolidated tool must define at least one tool in getTools()');
+    }
+
+    const toolName = tools[0].name;
+
+    // Create the main handler that dispatches to action-based routing
+    const mainHandler: ToolHandler = async (args: Record<string, any>) => {
+      const action = args.action as TAction;
+
+      if (!action) {
+        return this.createErrorResponse(
+          new Error('Missing required parameter: action'),
+          toolName
+        );
+      }
+
+      return this.handleAction(toolName, action, args);
+    };
+
+    handlers.set(toolName, mainHandler);
+    return handlers;
+  }
+
   /**
    * Main handler that routes to action-specific handlers.
    *

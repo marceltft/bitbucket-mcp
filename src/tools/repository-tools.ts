@@ -124,25 +124,19 @@ export class ManageRepositoriesTool extends ConsolidatedBaseTool<RepositoryActio
     ];
   }
 
-  getHandlers(): Map<string, ToolHandler> {
-    const handlers = new Map<string, ToolHandler>();
-
-    handlers.set('list', this.handleListRepositories.bind(this));
-    handlers.set('get', this.handleGetRepository.bind(this));
-    handlers.set('create', this.handleCreateRepository.bind(this));
-    handlers.set('update', this.handleUpdateRepository.bind(this));
-    handlers.set('delete', this.handleDeleteRepository.bind(this));
-
-    return handlers;
-  }
-
   getToolCategory(): ToolCategory {
     return ToolCategory.REPOSITORY;
   }
 
   protected getActionHandler(action: RepositoryAction): ToolHandler | null {
-    const handlers = this.getHandlers();
-    return handlers.get(action) || null;
+    const actionHandlers: Record<RepositoryAction, ToolHandler> = {
+      'list': this.handleListRepositories.bind(this),
+      'get': this.handleGetRepository.bind(this),
+      'create': this.handleCreateRepository.bind(this),
+      'update': this.handleUpdateRepository.bind(this),
+      'delete': this.handleDeleteRepository.bind(this),
+    };
+    return actionHandlers[action] || null;
   }
 
   protected validateActionParams(action: RepositoryAction, args: Record<string, any>): void {
