@@ -180,6 +180,36 @@ export class PullRequestClient extends BaseClient {
   }
 
   /**
+   * Updates an existing pull request.
+   *
+   * Modifies the title, description, or other properties of an open pull request.
+   * Useful for updating PR information based on feedback or completed work.
+   *
+   * @param workspaceSlug - Unique identifier for the workspace
+   * @param repoSlug - Unique identifier for the repository
+   * @param pullRequestId - Unique numeric identifier for the pull request
+   * @param payload - Update payload containing fields to update (title, description, etc.)
+   * @returns Promise resolving to the updated pull request details
+   * @throws {AuthenticationError} If not authenticated
+   * @throws {BitbucketApiError} If pull request not found or update fails
+   *
+   * @example
+   * ```typescript
+   * // Update PR title and description
+   * const updated = await client.updatePullRequest('workspace', 'repo', 42, {
+   *   title: 'Updated: Fix authentication bug',
+   *   description: 'Updated description with test verification'
+   * });
+   * ```
+   */
+  async updatePullRequest(workspaceSlug: string, repoSlug: string, pullRequestId: number, payload: any): Promise<PullRequest> {
+    return this.put<PullRequest>(`/repositories/${workspaceSlug}/${repoSlug}/pullrequests/${pullRequestId}`, payload, {
+      operationName: 'update_pull_request',
+      priority: 3,
+    });
+  }
+
+  /**
    * Approves a pull request to indicate readiness for merge.
    *
    * Adds the authenticated user's approval to the pull request. This approval

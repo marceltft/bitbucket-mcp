@@ -81,15 +81,15 @@ export class ManagePullRequestsTool extends ConsolidatedBaseTool<PullRequestActi
       {
         name: 'manage_pull_requests',
         description:
-          'Manage pull requests: list, get, create, approve, unapprove, merge, or decline pull requests',
+          'Manage pull requests: list, get, create, update, approve, unapprove, merge, decline, or comment',
         inputSchema: {
           type: 'object',
           properties: {
             action: {
               type: 'string',
-              enum: ['list', 'get', 'create', 'approve', 'unapprove', 'merge', 'decline', 'list_comments', 'add_comment'],
+              enum: ['list', 'get', 'create', 'update', 'approve', 'unapprove', 'merge', 'decline', 'list_comments', 'add_comment'],
               description:
-                'Action to perform: list, get, create, approve, unapprove, merge, decline, list_comments, or add_comment',
+                'Action to perform: list, get, create, update, approve, unapprove, merge, decline, list_comments, or add_comment',
             },
             workspaceSlug: {
               type: 'string',
@@ -106,7 +106,7 @@ export class ManagePullRequestsTool extends ConsolidatedBaseTool<PullRequestActi
             },
             pullRequestId: {
               type: 'number',
-              description: 'Pull request ID (required for get/approve/unapprove/merge/decline)',
+              description: 'Pull request ID (required for get/update/approve/unapprove/merge/decline)',
             },
             title: {
               type: 'string',
@@ -157,6 +157,7 @@ export class ManagePullRequestsTool extends ConsolidatedBaseTool<PullRequestActi
       'list': this.handleListPullRequests.bind(this),
       'get': this.handleGetPullRequest.bind(this),
       'create': this.handleCreatePullRequest.bind(this),
+      'update': this.handleUpdatePullRequest.bind(this),
       'approve': this.handleApprovePullRequest.bind(this),
       'unapprove': this.handleUnapprovePullRequest.bind(this),
       'merge': this.handleMergePullRequest.bind(this),
@@ -188,6 +189,13 @@ export class ManagePullRequestsTool extends ConsolidatedBaseTool<PullRequestActi
         break;
       case 'create':
         validateRequired(args, ['title', 'sourceBranch'], `manage_pull_requests.${action}`);
+        break;
+      case 'update':
+        validateRequired(args, ['pullRequestId'], `manage_pull_requests.${action}`);
+        // At least title or description must be provided
+        if (!args.title && !args.description) {
+          throw new Error('At least one of title or description must be provided for update action');
+        }
         break;
       case 'add_comment':
         validateRequired(args, ['pullRequestId', 'content'], `manage_pull_requests.${action}`);
@@ -333,6 +341,53 @@ export class ManagePullRequestsTool extends ConsolidatedBaseTool<PullRequestActi
       {
         toolName: 'manage_pull_requests',
         operationName: 'create_pull_request',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for updating a pull request.
+   *
+   * @param args - Tool arguments (must include pullRequestId, and title or description)
+   * @returns Updated PR information
+   */
+  private async handleUpdatePullRequest(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManagePullRequestsArgsSchema,
+          args,
+          'manage_pull_requests.update'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Build update payload with provided fields
+        const payload: Record<string, unknown> = {};
+
+        if (typedArgs.title) {
+          payload.title = typedArgs.title;
+        }
+
+        if (typedArgs.description) {
+          payload.description = typedArgs.description;
+        }
+
+        // Update PR
+        const pr = await this.client.updatePullRequest(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.pullRequestId as number,
+          payload
+        );
+
+        return pr;
+      },
+      {
+        toolName: 'manage_pull_requests',
+        operationName: 'update_pull_request',
         args,
       }
     );

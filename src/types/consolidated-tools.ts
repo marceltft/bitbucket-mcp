@@ -343,7 +343,7 @@ export const QueryCommitsArgsSchema = z.discriminatedUnion('action', [
 // =============================================================================
 
 /** Valid actions for pull request management tool (includes PR comments) */
-export type PullRequestAction = 'list' | 'get' | 'create' | 'approve' | 'unapprove' | 'merge' | 'decline' | 'list_comments' | 'add_comment';
+export type PullRequestAction = 'list' | 'get' | 'create' | 'update' | 'approve' | 'unapprove' | 'merge' | 'decline' | 'list_comments' | 'add_comment';
 
 /** Base arguments for pull request operations */
 interface BasePullRequestArgs {
@@ -372,6 +372,14 @@ interface CreatePullRequestArgs extends BasePullRequestArgs {
   destinationBranch?: string;
   description?: string;
   closeSourceBranch?: boolean;
+}
+
+/** Update an existing pull request */
+interface UpdatePullRequestArgs extends BasePullRequestArgs {
+  action: 'update';
+  pullRequestId: number;
+  title?: string;
+  description?: string;
 }
 
 /** Approve a pull request */
@@ -414,6 +422,7 @@ export type ManagePullRequestsArgs =
   | ListPullRequestsArgs
   | GetPullRequestArgs
   | CreatePullRequestArgs
+  | UpdatePullRequestArgs
   | ApprovePullRequestArgs
   | UnapprovePullRequestArgs
   | MergePullRequestArgs
@@ -444,6 +453,14 @@ export const ManagePullRequestsArgsSchema = z.discriminatedUnion('action', [
     destinationBranch: z.string().optional(),
     description: z.string().optional(),
     closeSourceBranch: z.boolean().optional(),
+  }),
+  z.object({
+    action: z.literal('update'),
+    workspaceSlug: z.string().min(1),
+    repoSlug: z.string().min(1),
+    pullRequestId: z.number().positive(),
+    title: z.string().optional(),
+    description: z.string().optional(),
   }),
   z.object({
     action: z.literal('approve'),
