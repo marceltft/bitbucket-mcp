@@ -539,3 +539,107 @@ export { ManageBranchesTool } from './consolidated/branch-tools.js';
  * - `add`: Add a comment to a pull request
  */
 export { ManagePRCommentsTool } from './consolidated/pr-comment-tools.js';
+
+/**
+ * Consolidated pull request management tool (v2.1).
+ *
+ * Combines list_pull_requests, get_pull_request, create_pull_request, approve_pull_request,
+ * unapprove_pull_request, merge_pull_request, and decline_pull_request into a single
+ * manage_pull_requests tool with action-based routing. Provides comprehensive PR workflows.
+ *
+ * **Replaces v2.0 tools:**
+ * - list_pull_requests
+ * - get_pull_request
+ * - create_pull_request
+ * - approve_pull_request
+ * - unapprove_pull_request
+ * - merge_pull_request
+ * - decline_pull_request
+ *
+ * **Actions:**
+ * - `list`: List pull requests with optional state filtering
+ * - `get`: Get detailed pull request information
+ * - `create`: Create a new pull request
+ * - `approve`: Approve a pull request
+ * - `unapprove`: Remove approval from a pull request
+ * - `merge`: Merge an approved pull request
+ * - `decline`: Decline a pull request
+ */
+export { ManagePullRequestsTool } from './consolidated/pull-request-tools.js';
+
+/**
+ * Consolidated issue management tool (v2.1).
+ *
+ * Combines list_issues, get_issue, create_issue, update_issue, delete_issue, search_issues,
+ * get_issue_changes, and get_issue_watchers into a single manage_issues tool with action-based
+ * routing. Provides comprehensive issue tracking capabilities.
+ *
+ * **Replaces v2.0 tools:**
+ * - list_issues
+ * - get_issue
+ * - create_issue
+ * - update_issue
+ * - delete_issue
+ * - search_issues
+ * - get_issue_changes
+ * - get_issue_watchers
+ *
+ * **Actions:**
+ * - `list`: List issues with optional filtering
+ * - `get`: Get detailed issue information
+ * - `create`: Create a new issue
+ * - `update`: Update issue properties
+ * - `delete`: Delete an issue
+ * - `search`: Search issues by text query
+ * - `get_changes`: Get issue change history
+ * - `get_watchers`: Get users watching an issue
+ */
+export { ManageIssuesTool } from './consolidated/issue-tools.js';
+
+/**
+ * Consolidated issue comment management tool (v2.1).
+ *
+ * Combines list_comments, get_comment, add_comment, update_comment, and delete_comment
+ * into a single manage_issue_comments tool with action-based routing. Provides issue
+ * comment discussion management.
+ *
+ * **Replaces v2.0 tools:**
+ * - list_comments
+ * - get_comment
+ * - add_comment
+ * - update_comment
+ * - delete_comment
+ *
+ * **Actions:**
+ * - `list`: List comments on an issue
+ * - `get`: Get a specific comment
+ * - `add`: Add a comment to an issue
+ * - `update`: Update an existing comment
+ * - `delete`: Delete a comment
+ */
+export { ManageIssueCommentsTool } from './consolidated/issue-comment-tools.js';
+
+/**
+ * Consolidated issue metadata tool (v2.1).
+ *
+ * Combines list_components, get_component, list_milestones, get_milestone, list_versions,
+ * and get_version into a single get_issue_metadata tool with action-based routing. Provides
+ * read-only access to issue metadata.
+ *
+ * **Replaces v2.0 tools (all read-only):**
+ * - list_components
+ * - get_component
+ * - list_milestones
+ * - get_milestone
+ * - list_versions
+ * - get_version
+ *
+ * **Actions (all read-only):**
+ * - `list_components`: List all issue components
+ * - `get_component`: Get component details
+ * - `list_milestones`: List all milestones
+ * - `get_milestone`: Get milestone details
+ * - `list_versions`: List all versions
+ * - `get_version`: Get version details
+ */
+export { GetIssueMetadataTool } from './consolidated/issue-metadata-tools.js';
