@@ -368,7 +368,11 @@ export class ManageIssuesTool extends ConsolidatedBaseTool<IssueAction> {
         };
 
         if (typedArgs.content) {
-          payload.content = typedArgs.content;
+          // Bitbucket API requires content to be an object with raw and markup properties
+          payload.content = {
+            raw: typedArgs.content as string,
+            markup: 'markdown'
+          };
         }
 
         if (typedArgs.kind) {
@@ -417,11 +421,19 @@ export class ManageIssuesTool extends ConsolidatedBaseTool<IssueAction> {
         // Build update payload from optional fields
         const payload: Record<string, unknown> = {};
 
-        const fields = ['title', 'content', 'state', 'priority', 'kind'];
+        const fields = ['title', 'state', 'priority', 'kind'];
         for (const field of fields) {
           if (typedArgs[field] !== undefined && typedArgs[field] !== null) {
             payload[field] = typedArgs[field];
           }
+        }
+
+        // Special handling for content field - Bitbucket API requires object format
+        if (typedArgs.content !== undefined && typedArgs.content !== null) {
+          payload.content = {
+            raw: typedArgs.content as string,
+            markup: 'markdown'
+          };
         }
 
         // Update issue

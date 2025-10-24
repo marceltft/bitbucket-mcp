@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.1.1] - 2025-10-24
+
+### 🐛 Bug Fixes
+
+#### Issue #7: Fixed Content Field Formatting for Issue Creation/Update
+
+**Problem**: The `manage_issues` tool failed with HTTP 400 error when attempting to create or update issues with descriptions. The API expected the `content` field to be an object with `raw` and `markup` properties, but the tool was passing it as a plain string.
+
+**Solution**: Updated issue creation and update handlers to properly format the content field:
+- Modified `handleCreateIssue()` to wrap content in object format
+- Modified `handleUpdateIssue()` to wrap content in object format
+- Both operations now correctly send: `{ raw: content, markup: 'markdown' }`
+
+**Affected Operations:**
+- ✅ Creating issues with descriptions
+- ✅ Updating issue descriptions
+- ✅ Multiline formatted content
+- ✅ Unicode and special character support
+
+**Testing**:
+- 15 comprehensive unit tests added covering create, update, edge cases, and backward compatibility
+- Full backward compatibility maintained (title-only issues continue to work)
+- Follows existing pattern from `addIssueComment()` method
+
+**Files Modified:**
+- `src/tools/issue-tools.ts` - Fixed content formatting in create/update handlers
+- `src/tools/__tests__/issue-tools-content-fix.test.ts` - Added comprehensive unit tests
+
+---
+
 ## [2.1.0] - 2025-10-24
 
 ### 🎯 Release Summary
