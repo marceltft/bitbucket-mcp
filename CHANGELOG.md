@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.1.3] - 2025-10-24
+
+### 🔄 CI/CD Automation
+
+**Bitbucket Pipelines Integration**
+
+- Added automated CI/CD pipeline with `bitbucket-pipelines.yml`
+- Automatic build and testing on master and develop branches
+- Automated npm publishing on semantic version tag push (e.g., `v2.1.3`)
+- Uses Node.js LTS for forward compatibility
+- Streamlined release process: tag and push to automatically publish
+
+**Release Process:**
+```bash
+git tag v2.1.3
+git push origin v2.1.3
+# Pipeline automatically builds and publishes to npm
+```
+
+---
+
 ## [2.1.2] - 2025-10-24
 
 ### 📦 Release

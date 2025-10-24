@@ -1,6 +1,6 @@
 {
   "name": "@gohcltech/bitbucket-mcp",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "description": "Bitbucket integration for Claude via Model Context Protocol",
   "main": "dist/index.js",
   "bin": {
