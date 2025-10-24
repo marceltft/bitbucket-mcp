@@ -13,10 +13,7 @@ definitions:
 
     - step: &publish-npm
         name: Publish to npm
-        trigger: manual
         script:
-          - npm ci
-          - npm run build
           - echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > ~/.npmrc
           - npm publish --access public
         after-script:
