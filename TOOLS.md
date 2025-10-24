@@ -1,19 +1,62 @@
 # Bitbucket MCP Server - Tools Reference Guide
 
-**Version 2.0** | Comprehensive MCP Tools Documentation
+**Version 2.1** | Consolidated Action-Based MCP Tools Documentation
 
-This document provides complete reference documentation for all 24+ MCP tools available in the Bitbucket MCP Server. Tools are organized by functional category with detailed parameter specifications, return values, use cases, and practical examples.
+This document provides complete reference documentation for all 6 consolidated MCP tools with 46 total actions available in the Bitbucket MCP Server. Tools are organized by functional category with detailed parameter specifications, return values, use cases, and practical examples.
+
+## What's New in v2.1: Action-Based Tool Consolidation
+
+Version 2.1 introduces a major architectural improvement: **action-based tool routing**. Instead of 24+ individual tools, the server now provides 6 consolidated tools that route to specific actions:
+
+- **workspace_tool** - 2 actions for workspace management
+- **repository_tool** - 5 actions for repository operations
+- **branch_tool** - 7 actions for branch management
+- **pull_request_tool** - 9 actions for PR workflows
+- **commit_tool** - 4 actions for commit analysis
+- **issue_tool** - 19 actions for issue tracking
+
+### How Action-Based Tools Work
+
+Each consolidated tool accepts an `action` parameter that determines which operation to perform:
+
+```javascript
+// Old v2.0 approach - separate tools
+await mcp.callTool("list_branches", { workspaceSlug, repoSlug });
+await mcp.callTool("create_branch", { workspaceSlug, repoSlug, branchName, sourceBranch });
+
+// New v2.1 approach - action-based routing
+await mcp.callTool("branch_tool", {
+  action: "list",
+  workspaceSlug,
+  repoSlug
+});
+await mcp.callTool("branch_tool", {
+  action: "create",
+  workspaceSlug,
+  repoSlug,
+  branchName,
+  sourceBranch
+});
+```
+
+### Benefits of Action-Based Architecture
+
+- **Simplified Tool Discovery** - 6 tools instead of 24+
+- **Better Organization** - Related operations grouped together
+- **Easier Maintenance** - Centralized validation and error handling
+- **Improved Performance** - Reduced tool registration overhead
+- **Consistent Interface** - Uniform parameter patterns across all tools
 
 ---
 
 ## Table of Contents
 
-1. [Workspace Tools](#workspace-tools) (2 tools)
-2. [Repository Tools](#repository-tools) (5 tools)
-3. [Branch Tools](#branch-tools) (7 tools)
-4. [Pull Request Tools](#pull-request-tools) (9 tools)
-5. [Commit Tools](#commit-tools) (4 tools)
-6. [Issue Tools](#issue-tools) (22 tools)
+1. [Workspace Tools](#workspace-tools) (1 tool with 2 actions)
+2. [Repository Tools](#repository-tools) (1 tool with 5 actions)
+3. [Branch Tools](#branch-tools) (1 tool with 7 actions)
+4. [Pull Request Tools](#pull-request-tools) (1 tool with 9 actions)
+5. [Commit Tools](#commit-tools) (1 tool with 4 actions)
+6. [Issue Tools](#issue-tools) (1 tool with 19 actions)
 7. [Common Workflows](#common-workflows)
 8. [Error Handling](#error-handling)
 9. [Best Practices](#best-practices)
@@ -24,12 +67,16 @@ This document provides complete reference documentation for all 24+ MCP tools av
 
 Workspace tools provide organizational-level operations for discovering and managing Bitbucket workspaces. Workspaces are the top-level organizational unit containing repositories, teams, and permissions.
 
-### 1. list_workspaces
+### workspace_tool
+
+The workspace tool provides 2 actions for workspace management.
+
+#### Action: list
 
 List all workspaces accessible to the authenticated user.
 
 **Parameters:**
-- None (uses authenticated user context)
+- `action` (string, required) - Must be "list"
 
 **Returns:**
 ```json
@@ -61,7 +108,9 @@ List all workspaces accessible to the authenticated user.
 **Example:**
 ```javascript
 // Discover all accessible workspaces
-const result = await mcp.callTool("list_workspaces", {});
+const result = await mcp.callTool("workspace_tool", {
+  action: "list"
+});
 console.log(`Found ${result.count} workspaces`);
 ```
 
@@ -71,11 +120,12 @@ console.log(`Found ${result.count} workspaces`);
 
 ---
 
-### 2. get_workspace
+#### Action: get
 
 Get detailed information about a specific workspace.
 
 **Parameters:**
+- `action` (string, required) - Must be "get"
 - `workspace` (string, required) - Workspace slug (alphanumeric, hyphens, and underscores only)
 
 **Returns:**
@@ -103,7 +153,8 @@ Get detailed information about a specific workspace.
 **Example:**
 ```javascript
 // Get detailed workspace information
-const workspace = await mcp.callTool("get_workspace", {
+const workspace = await mcp.callTool("workspace_tool", {
+  action: "get",
   workspace: "gohcl"
 });
 console.log(`Workspace: ${workspace.name}`);
@@ -113,8 +164,8 @@ console.log(`Workspace: ${workspace.name}`);
 - `404 Not Found` - Workspace does not exist or no access
 - `400 Bad Request` - Invalid workspace slug format
 
-**Related Tools:**
-- `list_repositories` - List repositories in this workspace
+**Related Actions:**
+- `repository_tool.list` - List repositories in this workspace
 
 ---
 
@@ -122,11 +173,16 @@ console.log(`Workspace: ${workspace.name}`);
 
 Repository tools provide complete CRUD operations for Bitbucket repositories, enabling lifecycle management from creation to deletion.
 
-### 1. list_repositories
+### repository_tool
+
+The repository tool provides 5 actions for repository management.
+
+#### Action: list
 
 List all repositories in a workspace.
 
 **Parameters:**
+- `action` (string, required) - Must be "list"
 - `workspaceSlug` (string, required) - Workspace slug
 
 **Returns:**
@@ -162,7 +218,8 @@ List all repositories in a workspace.
 **Example:**
 ```javascript
 // List all repositories in gohcl workspace
-const repos = await mcp.callTool("list_repositories", {
+const repos = await mcp.callTool("repository_tool", {
+  action: "list",
   workspaceSlug: "gohcl"
 });
 console.log(`Found ${repos.length} repositories`);
@@ -170,11 +227,12 @@ console.log(`Found ${repos.length} repositories`);
 
 ---
 
-### 2. get_repository
+#### Action: get
 
 Get detailed information about a specific repository.
 
 **Parameters:**
+- `action` (string, required) - Must be "get"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 
@@ -211,7 +269,8 @@ Get detailed information about a specific repository.
 **Example:**
 ```javascript
 // Get repository details
-const repo = await mcp.callTool("get_repository", {
+const repo = await mcp.callTool("repository_tool", {
+  action: "get",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp"
 });
@@ -224,11 +283,12 @@ console.log(`Language: ${repo.language}, Private: ${repo.is_private}`);
 
 ---
 
-### 3. create_repository
+#### Action: create
 
 Create a new repository in a workspace.
 
 **Parameters:**
+- `action` (string, required) - Must be "create"
 - `workspaceSlug` (string, required) - Workspace slug
 - `name` (string, required) - Repository name
 - `isPrivate` (boolean, optional) - Make repository private (default: true)
@@ -260,7 +320,8 @@ Create a new repository in a workspace.
 **Example:**
 ```javascript
 // Create a new private repository
-const newRepo = await mcp.callTool("create_repository", {
+const newRepo = await mcp.callTool("repository_tool", {
+  action: "create",
   workspaceSlug: "gohcl",
   name: "awesome-new-project",
   isPrivate: true,
@@ -277,15 +338,16 @@ console.log(`Created repository: ${newRepo.full_name}`);
 **Security Notes:**
 - Defaults to private repositories for enhanced security
 - Fork policy automatically set to `no_public_forks`
-- Can be changed later using `update_repository`
+- Can be changed later using the `update` action
 
 ---
 
-### 4. update_repository
+#### Action: update
 
 Update repository settings and metadata.
 
 **Parameters:**
+- `action` (string, required) - Must be "update"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `name` (string, optional) - New repository name
@@ -320,10 +382,11 @@ Update repository settings and metadata.
 **Example:**
 ```javascript
 // Update repository settings
-const updated = await mcp.callTool("update_repository", {
+const updated = await mcp.callTool("repository_tool", {
+  action: "update",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
-  description: "Enhanced MCP server for Bitbucket with v2.0 features",
+  description: "Enhanced MCP server for Bitbucket with v2.1 features",
   hasIssues: true,
   website: "https://github.com/anthropics/mcp"
 });
@@ -336,11 +399,12 @@ const updated = await mcp.callTool("update_repository", {
 
 ---
 
-### 5. delete_repository
+#### Action: delete
 
 Permanently delete a repository.
 
 **Parameters:**
+- `action` (string, required) - Must be "delete"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 
@@ -366,7 +430,8 @@ Permanently delete a repository.
 **Example:**
 ```javascript
 // Delete a repository (use with caution!)
-const result = await mcp.callTool("delete_repository", {
+const result = await mcp.callTool("repository_tool", {
+  action: "delete",
   workspaceSlug: "gohcl",
   repoSlug: "old-test-repo"
 });
@@ -389,11 +454,16 @@ console.log(result.content[0].text);
 
 Branch tools provide comprehensive Git branch operations and branching model management for repositories.
 
-### 1. list_branches
+### branch_tool
+
+The branch tool provides 7 actions for branch management.
+
+#### Action: list
 
 List all branches in a repository.
 
 **Parameters:**
+- `action` (string, required) - Must be "list"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 
@@ -412,7 +482,7 @@ List all branches in a repository.
           "uuid": "{user-uuid}"
         }
       },
-      "message": "Add v2.0 architecture simplification planning"
+      "message": "Add v2.1 tool consolidation features"
     },
     "links": {
       "commits": { "href": "..." },
@@ -436,7 +506,8 @@ List all branches in a repository.
 **Example:**
 ```javascript
 // List all branches
-const branches = await mcp.callTool("list_branches", {
+const branches = await mcp.callTool("branch_tool", {
+  action: "list",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp"
 });
@@ -446,11 +517,12 @@ branches.forEach(b => console.log(`- ${b.name}: ${b.target.message}`));
 
 ---
 
-### 2. get_branch
+#### Action: get
 
 Get detailed information about a specific branch.
 
 **Parameters:**
+- `action` (string, required) - Must be "get"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `branchName` (string, required) - Branch name
@@ -458,7 +530,7 @@ Get detailed information about a specific branch.
 **Returns:**
 ```json
 {
-  "name": "feature/v2-simplify-architecture",
+  "name": "feature/v2.1-tool-consolidation",
   "type": "branch",
   "target": {
     "hash": "ce2dfae...",
@@ -470,7 +542,7 @@ Get detailed information about a specific branch.
       },
       "raw": "Kurt Wolf <kurt@example.com>"
     },
-    "message": "Add v2.0 architecture simplification planning documentation",
+    "message": "Phase 4: High Complexity Consolidations for v2.1 Tool Consolidation",
     "parents": [
       { "hash": "eac29df..." }
     ]
@@ -487,7 +559,8 @@ Get detailed information about a specific branch.
 **Example:**
 ```javascript
 // Get branch details
-const branch = await mcp.callTool("get_branch", {
+const branch = await mcp.callTool("branch_tool", {
+  action: "get",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   branchName: "develop"
@@ -502,11 +575,12 @@ console.log(`Message: ${branch.target.message}`);
 
 ---
 
-### 3. create_branch
+#### Action: create
 
 Create a new branch from an existing branch.
 
 **Parameters:**
+- `action` (string, required) - Must be "create"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `branchName` (string, required) - New branch name
@@ -537,7 +611,8 @@ Create a new branch from an existing branch.
 **Example:**
 ```javascript
 // Create a feature branch from develop
-const newBranch = await mcp.callTool("create_branch", {
+const newBranch = await mcp.callTool("branch_tool", {
+  action: "create",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   branchName: "feature/oauth-improvements",
@@ -559,11 +634,12 @@ console.log(`Created branch: ${newBranch.name}`);
 
 ---
 
-### 4. delete_branch
+#### Action: delete
 
 Permanently delete a branch from the repository.
 
 **Parameters:**
+- `action` (string, required) - Must be "delete"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `branchName` (string, required) - Branch name to delete
@@ -590,7 +666,8 @@ Permanently delete a branch from the repository.
 **Example:**
 ```javascript
 // Delete a merged feature branch
-const result = await mcp.callTool("delete_branch", {
+const result = await mcp.callTool("branch_tool", {
+  action: "delete",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   branchName: "feature/old-feature"
@@ -610,11 +687,12 @@ const result = await mcp.callTool("delete_branch", {
 
 ---
 
-### 5. get_branching_model
+#### Action: get_branching_model
 
 Retrieve repository's branching model configuration (Git Flow, GitHub Flow, etc.).
 
 **Parameters:**
+- `action` (string, required) - Must be "get_branching_model"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 
@@ -665,7 +743,8 @@ Retrieve repository's branching model configuration (Git Flow, GitHub Flow, etc.
 **Example:**
 ```javascript
 // Get branching model configuration
-const model = await mcp.callTool("get_branching_model", {
+const model = await mcp.callTool("branch_tool", {
+  action: "get_branching_model",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp"
 });
@@ -684,11 +763,12 @@ model.branch_types.forEach(bt => {
 
 ---
 
-### 6. get_branch_permissions
+#### Action: get_permissions
 
 Get branch protection rules and merge restrictions.
 
 **Parameters:**
+- `action` (string, required) - Must be "get_permissions"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 
@@ -733,7 +813,8 @@ Get branch protection rules and merge restrictions.
 **Example:**
 ```javascript
 // Get branch protection rules
-const permissions = await mcp.callTool("get_branch_permissions", {
+const permissions = await mcp.callTool("branch_tool", {
+  action: "get_permissions",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp"
 });
@@ -752,11 +833,12 @@ permissions.forEach(perm => {
 
 ---
 
-### 7. get_default_reviewers
+#### Action: get_default_reviewers
 
 View automatic reviewer assignments by branch pattern.
 
 **Parameters:**
+- `action` (string, required) - Must be "get_default_reviewers"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 
@@ -793,7 +875,8 @@ View automatic reviewer assignments by branch pattern.
 **Example:**
 ```javascript
 // Get default reviewer assignments
-const reviewers = await mcp.callTool("get_default_reviewers", {
+const reviewers = await mcp.callTool("branch_tool", {
+  action: "get_default_reviewers",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp"
 });
@@ -810,11 +893,16 @@ reviewers.forEach(rule => {
 
 Pull request tools implement the complete code review lifecycle from creation through merge or decline.
 
-### 1. list_pull_requests
+### pull_request_tool
+
+The pull request tool provides 9 actions for PR workflows.
+
+#### Action: list
 
 List pull requests for a repository with optional state filtering.
 
 **Parameters:**
+- `action` (string, required) - Must be "list"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `state` (string, optional) - Filter by state: `OPEN`, `MERGED`, `DECLINED`, `SUPERSEDED`
@@ -824,8 +912,8 @@ List pull requests for a repository with optional state filtering.
 [
   {
     "id": 15,
-    "title": "Add OAuth 2.0 authentication system",
-    "description": "Implements comprehensive OAuth authentication...",
+    "title": "Add v2.1 tool consolidation features",
+    "description": "Implements action-based tool routing...",
     "state": "OPEN",
     "created_on": "2025-10-20T10:00:00.000Z",
     "updated_on": "2025-10-22T14:30:00.000Z",
@@ -834,7 +922,7 @@ List pull requests for a repository with optional state filtering.
       "uuid": "{user-uuid}"
     },
     "source": {
-      "branch": { "name": "feature/oauth" },
+      "branch": { "name": "feature/v2.1-tool-consolidation" },
       "commit": { "hash": "abc123..." }
     },
     "destination": {
@@ -859,7 +947,8 @@ List pull requests for a repository with optional state filtering.
 **Example:**
 ```javascript
 // List all open pull requests
-const openPRs = await mcp.callTool("list_pull_requests", {
+const openPRs = await mcp.callTool("pull_request_tool", {
+  action: "list",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   state: "OPEN"
@@ -879,11 +968,12 @@ openPRs.forEach(pr => {
 
 ---
 
-### 2. get_pull_request
+#### Action: get
 
 Get detailed information about a specific pull request.
 
 **Parameters:**
+- `action` (string, required) - Must be "get"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `pullRequestId` (number, required) - Pull request ID
@@ -892,8 +982,8 @@ Get detailed information about a specific pull request.
 ```json
 {
   "id": 15,
-  "title": "Add OAuth 2.0 authentication system",
-  "description": "# OAuth 2.0 Implementation\n\nThis PR adds...",
+  "title": "Add v2.1 tool consolidation features",
+  "description": "# Tool Consolidation Implementation\n\nThis PR adds...",
   "state": "OPEN",
   "created_on": "2025-10-20T10:00:00.000Z",
   "updated_on": "2025-10-22T14:30:00.000Z",
@@ -902,7 +992,7 @@ Get detailed information about a specific pull request.
     "uuid": "{user-uuid}"
   },
   "source": {
-    "branch": { "name": "feature/oauth" },
+    "branch": { "name": "feature/v2.1-tool-consolidation" },
     "commit": { "hash": "abc123..." },
     "repository": { "full_name": "gohcl/bitbucket-mcp" }
   },
@@ -934,7 +1024,8 @@ Get detailed information about a specific pull request.
 **Example:**
 ```javascript
 // Get PR details
-const pr = await mcp.callTool("get_pull_request", {
+const pr = await mcp.callTool("pull_request_tool", {
+  action: "get",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   pullRequestId: 15
@@ -948,11 +1039,12 @@ console.log(`Comments: ${pr.comment_count}, Tasks: ${pr.task_count}`);
 
 ---
 
-### 3. create_pull_request
+#### Action: create
 
 Create a new pull request between branches.
 
 **Parameters:**
+- `action` (string, required) - Must be "create"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `title` (string, required) - Pull request title
@@ -991,7 +1083,8 @@ Create a new pull request between branches.
 **Example:**
 ```javascript
 // Create a pull request
-const pr = await mcp.callTool("create_pull_request", {
+const pr = await mcp.callTool("pull_request_tool", {
+  action: "create",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   title: "Add comprehensive logging system",
@@ -1018,11 +1111,12 @@ console.log(`Created PR #${pr.id}: ${pr.links.html.href}`);
 
 ---
 
-### 4. approve_pull_request
+#### Action: approve
 
 Approve a pull request for merge.
 
 **Parameters:**
+- `action` (string, required) - Must be "approve"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `pullRequestId` (number, required) - Pull request ID
@@ -1036,7 +1130,7 @@ Approve a pull request for merge.
   },
   "pull_request": {
     "id": 15,
-    "title": "Add OAuth authentication"
+    "title": "Add v2.1 tool consolidation"
   },
   "approved": true,
   "date": "2025-10-23T11:00:00.000Z"
@@ -1053,7 +1147,8 @@ Approve a pull request for merge.
 **Example:**
 ```javascript
 // Approve a pull request
-const approval = await mcp.callTool("approve_pull_request", {
+const approval = await mcp.callTool("pull_request_tool", {
+  action: "approve",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   pullRequestId: 15
@@ -1069,11 +1164,12 @@ console.log(`${approval.user.display_name} approved PR #${approval.pull_request.
 
 ---
 
-### 5. unapprove_pull_request
+#### Action: unapprove
 
 Remove approval from a pull request.
 
 **Parameters:**
+- `action` (string, required) - Must be "unapprove"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `pullRequestId` (number, required) - Pull request ID
@@ -1100,7 +1196,8 @@ Remove approval from a pull request.
 **Example:**
 ```javascript
 // Remove approval from PR
-await mcp.callTool("unapprove_pull_request", {
+await mcp.callTool("pull_request_tool", {
+  action: "unapprove",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   pullRequestId: 15
@@ -1109,11 +1206,12 @@ await mcp.callTool("unapprove_pull_request", {
 
 ---
 
-### 6. merge_pull_request
+#### Action: merge
 
 Merge an approved pull request into the destination branch.
 
 **Parameters:**
+- `action` (string, required) - Must be "merge"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `pullRequestId` (number, required) - Pull request ID
@@ -1122,7 +1220,7 @@ Merge an approved pull request into the destination branch.
 ```json
 {
   "id": 15,
-  "title": "Add OAuth authentication",
+  "title": "Add v2.1 tool consolidation",
   "state": "MERGED",
   "merged_by": {
     "display_name": "Kurt Wolf",
@@ -1145,7 +1243,8 @@ Merge an approved pull request into the destination branch.
 **Example:**
 ```javascript
 // Merge an approved pull request
-const merged = await mcp.callTool("merge_pull_request", {
+const merged = await mcp.callTool("pull_request_tool", {
+  action: "merge",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   pullRequestId: 15
@@ -1167,11 +1266,12 @@ console.log(`Merged PR #${merged.id}: ${merged.merge_commit.hash}`);
 
 ---
 
-### 7. decline_pull_request
+#### Action: decline
 
 Decline (reject) a pull request without merging.
 
 **Parameters:**
+- `action` (string, required) - Must be "decline"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `pullRequestId` (number, required) - Pull request ID
@@ -1180,7 +1280,7 @@ Decline (reject) a pull request without merging.
 ```json
 {
   "id": 15,
-  "title": "Add OAuth authentication",
+  "title": "Add v2.1 tool consolidation",
   "state": "DECLINED",
   "closed_by": {
     "display_name": "Kurt Wolf"
@@ -1199,7 +1299,8 @@ Decline (reject) a pull request without merging.
 **Example:**
 ```javascript
 // Decline a pull request
-const declined = await mcp.callTool("decline_pull_request", {
+const declined = await mcp.callTool("pull_request_tool", {
+  action: "decline",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   pullRequestId: 15
@@ -1212,11 +1313,12 @@ console.log(`Declined PR #${declined.id}`);
 
 ---
 
-### 8. add_comment
+#### Action: add_comment
 
 Add a comment to a pull request for discussion.
 
 **Parameters:**
+- `action` (string, required) - Must be "add_comment"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `pullRequestId` (number, required) - Pull request ID
@@ -1239,7 +1341,7 @@ Add a comment to a pull request for discussion.
   },
   "pull_request": {
     "id": 15,
-    "title": "Add OAuth authentication"
+    "title": "Add v2.1 tool consolidation"
   }
 }
 ```
@@ -1255,16 +1357,17 @@ Add a comment to a pull request for discussion.
 **Example:**
 ```javascript
 // Add a review comment
-const comment = await mcp.callTool("add_comment", {
+const comment = await mcp.callTool("pull_request_tool", {
+  action: "add_comment",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   pullRequestId: 15,
-  content: `Great work on the OAuth implementation!
+  content: `Great work on the tool consolidation!
 
 A few suggestions:
-- Consider adding rate limiting to prevent abuse
-- Add unit tests for edge cases
-- Update the README with setup instructions
+- Consider adding more JSDoc comments
+- Add integration tests for action routing
+- Update the migration guide for v2.1
 
 Otherwise LGTM! 👍`
 });
@@ -1276,11 +1379,12 @@ console.log(`Added comment #${comment.id}`);
 
 ---
 
-### 9. get_comments
+#### Action: get_comments
 
 Retrieve all comments for a pull request.
 
 **Parameters:**
+- `action` (string, required) - Must be "get_comments"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `pullRequestId` (number, required) - Pull request ID
@@ -1304,7 +1408,7 @@ Retrieve all comments for a pull request.
     "inline": {
       "to": 45,
       "from": 42,
-      "path": "src/oauth-service.ts"
+      "path": "src/tools/base-tool.ts"
     }
   }
 ]
@@ -1320,7 +1424,8 @@ Retrieve all comments for a pull request.
 **Example:**
 ```javascript
 // Get all PR comments
-const comments = await mcp.callTool("get_comments", {
+const comments = await mcp.callTool("pull_request_tool", {
+  action: "get_comments",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   pullRequestId: 15
@@ -1346,11 +1451,16 @@ comments.forEach(c => {
 
 Commit tools provide Git commit history analysis, diff generation, and patch creation capabilities.
 
-### 1. list_commits
+### commit_tool
+
+The commit tool provides 4 actions for commit management.
+
+#### Action: list
 
 List commits in a repository with optional branch filtering.
 
 **Parameters:**
+- `action` (string, required) - Must be "list"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `branch` (string, optional) - Branch name to filter commits
@@ -1363,7 +1473,7 @@ List commits in a repository with optional branch filtering.
   {
     "hash": "ce2dfae...",
     "date": "2025-10-23T08:00:00.000Z",
-    "message": "Add v2.0 architecture simplification planning documentation",
+    "message": "Phase 4: High Complexity Consolidations for v2.1 Tool Consolidation",
     "author": {
       "user": {
         "display_name": "Kurt Wolf",
@@ -1396,7 +1506,8 @@ List commits in a repository with optional branch filtering.
 **Example:**
 ```javascript
 // List recent commits on develop branch
-const commits = await mcp.callTool("list_commits", {
+const commits = await mcp.callTool("commit_tool", {
+  action: "list",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   branch: "develop"
@@ -1413,7 +1524,8 @@ commits.slice(0, 10).forEach(c => {
 **Advanced Filtering:**
 ```javascript
 // Get commits between two branches (feature branch changes)
-const featureCommits = await mcp.callTool("list_commits", {
+const featureCommits = await mcp.callTool("commit_tool", {
+  action: "list",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   include: "feature/new-feature",
@@ -1424,11 +1536,12 @@ console.log(`${featureCommits.length} commits in feature branch`);
 
 ---
 
-### 2. get_commit
+#### Action: get
 
 Get detailed information about a specific commit.
 
 **Parameters:**
+- `action` (string, required) - Must be "get"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `commitHash` (string, required) - Commit SHA-1 hash
@@ -1438,7 +1551,7 @@ Get detailed information about a specific commit.
 {
   "hash": "ce2dfae1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7",
   "date": "2025-10-23T08:00:00.000Z",
-  "message": "Add v2.0 architecture simplification planning documentation\n\nDetailed description...",
+  "message": "Phase 4: High Complexity Consolidations for v2.1 Tool Consolidation\n\nDetailed description...",
   "author": {
     "user": {
       "display_name": "Kurt Wolf",
@@ -1458,9 +1571,9 @@ Get detailed information about a specific commit.
     "name": "bitbucket-mcp"
   },
   "summary": {
-    "raw": "Add v2.0 architecture simplification...",
+    "raw": "Phase 4: High Complexity Consolidations...",
     "markup": "markdown",
-    "html": "<p>Add v2.0...</p>"
+    "html": "<p>Phase 4...</p>"
   },
   "links": {
     "diff": { "href": "..." },
@@ -1482,7 +1595,8 @@ Get detailed information about a specific commit.
 **Example:**
 ```javascript
 // Get detailed commit information
-const commit = await mcp.callTool("get_commit", {
+const commit = await mcp.callTool("commit_tool", {
+  action: "get",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   commitHash: "ce2dfae1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7"
@@ -1502,11 +1616,12 @@ console.log(`Parents: ${commit.parents.map(p => p.hash.substring(0, 7)).join(', 
 
 ---
 
-### 3. get_commit_diff
+#### Action: get_diff
 
 Generate a diff showing changes introduced by a commit.
 
 **Parameters:**
+- `action` (string, required) - Must be "get_diff"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `commitHash` (string, required) - Commit SHA-1 hash
@@ -1515,20 +1630,19 @@ Generate a diff showing changes introduced by a commit.
 
 **Returns:**
 ```diff
-diff --git a/src/oauth-service.ts b/src/oauth-service.ts
+diff --git a/src/tools/base-tool.ts b/src/tools/base-tool.ts
 index abc123..def456 100644
---- a/src/oauth-service.ts
-+++ b/src/oauth-service.ts
-@@ -45,7 +45,12 @@ export class OAuthService {
-   async refreshAccessToken(): Promise<void> {
+--- a/src/tools/base-tool.ts
++++ b/src/tools/base-tool.ts
+@@ -45,7 +45,12 @@ export abstract class BaseTool {
+   async execute(params: unknown): Promise<unknown> {
 -    // Old implementation
-+    // New implementation with error handling
-+    try {
-+      const tokenResponse = await this.oauth2.refreshToken(this.refreshToken);
-+      this.accessToken = tokenResponse.access_token;
-+    } catch (error) {
-+      throw new Error(`Token refresh failed: ${error.message}`);
++    // New action-based routing implementation
++    const action = (params as any).action;
++    if (!action) {
++      throw new Error('Action parameter is required');
 +    }
++    return this.handleAction(action, params);
    }
  }
 ```
@@ -1544,7 +1658,8 @@ index abc123..def456 100644
 **Example:**
 ```javascript
 // Get commit diff
-const diff = await mcp.callTool("get_commit_diff", {
+const diff = await mcp.callTool("commit_tool", {
+  action: "get_diff",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   commitHash: "ce2dfae1a2b3c4d5",
@@ -1558,11 +1673,12 @@ console.log(diff);
 **File-specific diff:**
 ```javascript
 // Get diff for specific file only
-const fileDiff = await mcp.callTool("get_commit_diff", {
+const fileDiff = await mcp.callTool("commit_tool", {
+  action: "get_diff",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   commitHash: "ce2dfae1a2b3c4d5",
-  path: "src/oauth-service.ts"
+  path: "src/tools/base-tool.ts"
 });
 ```
 
@@ -1574,11 +1690,12 @@ const fileDiff = await mcp.callTool("get_commit_diff", {
 
 ---
 
-### 4. get_commit_patch
+#### Action: get_patch
 
 Generate a Git-compatible patch for a commit.
 
 **Parameters:**
+- `action` (string, required) - Must be "get_patch"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug (name)
 - `commitHash` (string, required) - Commit SHA-1 hash
@@ -1588,21 +1705,21 @@ Generate a Git-compatible patch for a commit.
 From ce2dfae1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7 Mon Sep 17 00:00:00 2001
 From: Kurt Wolf <kurt@example.com>
 Date: Wed, 23 Oct 2025 08:00:00 +0000
-Subject: [PATCH] Add v2.0 architecture simplification planning documentation
+Subject: [PATCH] Phase 4: High Complexity Consolidations for v2.1 Tool Consolidation
 
 Detailed commit message body...
 ---
- docs/architecture-v2.md | 150 ++++++++++++++++++++++++++++++++++++++
+ docs/v2.1-migration.md | 150 ++++++++++++++++++++++++++++++++++++++
  1 file changed, 150 insertions(+)
- create mode 100644 docs/architecture-v2.md
+ create mode 100644 docs/v2.1-migration.md
 
-diff --git a/docs/architecture-v2.md b/docs/architecture-v2.md
+diff --git a/docs/v2.1-migration.md b/docs/v2.1-migration.md
 new file mode 100644
 index 0000000..abc123
 --- /dev/null
-+++ b/docs/architecture-v2.md
++++ b/docs/v2.1-migration.md
 @@ -0,0 +1,150 @@
-+# Architecture v2.0
++# Migration Guide to v2.1
 +...
 ```
 
@@ -1617,7 +1734,8 @@ index 0000000..abc123
 **Example:**
 ```javascript
 // Generate Git patch
-const patch = await mcp.callTool("get_commit_patch", {
+const patch = await mcp.callTool("commit_tool", {
+  action: "get_patch",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   commitHash: "ce2dfae1a2b3c4d5"
@@ -1652,13 +1770,16 @@ git am < my-changes.patch
 
 Issue tools provide comprehensive issue tracking and project management capabilities for Bitbucket repositories.
 
-### Core Issue Management (8 tools)
+### issue_tool
 
-#### 1. list_issues
+The issue tool provides 19 actions organized into four categories: core issue management, comment operations, metadata management, and advanced operations.
+
+#### Action: list
 
 List repository issues with filtering and sorting options.
 
 **Parameters:**
+- `action` (string, required) - Must be "list"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `state` (string, optional) - Filter by state: `new`, `open`, `resolved`, `on hold`, `invalid`, `duplicate`, `wontfix`, `closed`
@@ -1695,7 +1816,7 @@ List repository issues with filtering and sorting options.
       "name": "Authentication"
     },
     "milestone": {
-      "name": "v2.0"
+      "name": "v2.1"
     },
     "votes": 5,
     "watches": 3
@@ -1713,7 +1834,8 @@ List repository issues with filtering and sorting options.
 **Example:**
 ```javascript
 // List all open bugs with high priority
-const bugs = await mcp.callTool("list_issues", {
+const bugs = await mcp.callTool("issue_tool", {
+  action: "list",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   state: "open",
@@ -1731,11 +1853,12 @@ bugs.forEach(bug => {
 
 ---
 
-#### 2. get_issue
+#### Action: get
 
 Get detailed information about a specific issue.
 
 **Parameters:**
+- `action` (string, required) - Must be "get"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `issueId` (number, required) - Issue ID number
@@ -1773,7 +1896,8 @@ Get detailed information about a specific issue.
 **Example:**
 ```javascript
 // Get issue details
-const issue = await mcp.callTool("get_issue", {
+const issue = await mcp.callTool("issue_tool", {
+  action: "get",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   issueId: 123
@@ -1786,11 +1910,12 @@ console.log(`Description: ${issue.content.raw}`);
 
 ---
 
-#### 3. create_issue
+#### Action: create
 
 Create a new issue with title, content, and metadata.
 
 **Parameters:**
+- `action` (string, required) - Must be "create"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `title` (string, required) - Issue title (1-255 characters)
@@ -1822,26 +1947,25 @@ Create a new issue with title, content, and metadata.
 **Example:**
 ```javascript
 // Create a new bug report
-const newIssue = await mcp.callTool("create_issue", {
+const newIssue = await mcp.callTool("issue_tool", {
+  action: "create",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
-  title: "OAuth tokens expire too quickly",
+  title: "Action parameter validation missing",
   content: `## Problem
-OAuth access tokens are expiring after only 1 hour instead of the expected 2 hours.
+Action-based tools don't validate that the action parameter is provided.
 
 ## Steps to Reproduce
-1. Authenticate with OAuth
-2. Wait 61 minutes
-3. Try to make an API call
-4. Observe authentication error
+1. Call a consolidated tool without action parameter
+2. Observe unclear error message
 
 ## Expected Behavior
-Tokens should last 2 hours before requiring refresh.`,
+Clear error message indicating action is required.`,
   kind: "bug",
   priority: "major",
   assignee: "janedeveloper",
-  component: "Authentication",
-  milestone: "v2.1"
+  component: "Tools",
+  milestone: "v2.1.1"
 });
 
 console.log(`Created issue #${newIssue.id}`);
@@ -1849,11 +1973,12 @@ console.log(`Created issue #${newIssue.id}`);
 
 ---
 
-#### 4. update_issue
+#### Action: update
 
 Update an existing issue with new information or state changes.
 
 **Parameters:**
+- `action` (string, required) - Must be "update"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `issueId` (number, required) - Issue ID number
@@ -1870,23 +1995,25 @@ Update an existing issue with new information or state changes.
 **Example:**
 ```javascript
 // Update issue state and priority
-const updated = await mcp.callTool("update_issue", {
+const updated = await mcp.callTool("issue_tool", {
+  action: "update",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   issueId: 123,
   state: "resolved",
   priority: "minor",
-  content: "Fixed in PR #15. Token expiration now correctly set to 2 hours."
+  content: "Fixed in PR #15. Action validation now in place."
 });
 ```
 
 ---
 
-#### 5. delete_issue
+#### Action: delete
 
 Delete an issue permanently.
 
 **Parameters:**
+- `action` (string, required) - Must be "delete"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `issueId` (number, required) - Issue ID number
@@ -1896,7 +2023,8 @@ Delete an issue permanently.
 **Example:**
 ```javascript
 // Delete a duplicate or spam issue
-await mcp.callTool("delete_issue", {
+await mcp.callTool("issue_tool", {
+  action: "delete",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   issueId: 999
@@ -1905,11 +2033,12 @@ await mcp.callTool("delete_issue", {
 
 ---
 
-#### 6. search_issues
+#### Action: search
 
 Search issues using text queries with optional filtering.
 
 **Parameters:**
+- `action` (string, required) - Must be "search"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `query` (string, required) - Search query text
@@ -1920,11 +2049,12 @@ Search issues using text queries with optional filtering.
 
 **Example:**
 ```javascript
-// Search for authentication-related bugs
-const results = await mcp.callTool("search_issues", {
+// Search for tool consolidation related issues
+const results = await mcp.callTool("issue_tool", {
+  action: "search",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
-  query: "authentication OAuth login",
+  query: "action-based tool consolidation routing",
   kind: "bug",
   state: "open"
 });
@@ -1934,11 +2064,12 @@ console.log(`Found ${results.length} matching issues`);
 
 ---
 
-#### 7. get_issue_changes
+#### Action: get_changes
 
 View the complete change history for an issue.
 
 **Parameters:**
+- `action` (string, required) - Must be "get_changes"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `issueId` (number, required) - Issue ID number
@@ -1948,7 +2079,8 @@ View the complete change history for an issue.
 **Example:**
 ```javascript
 // Get issue change history
-const changes = await mcp.callTool("get_issue_changes", {
+const changes = await mcp.callTool("issue_tool", {
+  action: "get_changes",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   issueId: 123
@@ -1962,11 +2094,12 @@ changes.forEach(change => {
 
 ---
 
-#### 8. get_issue_watchers
+#### Action: get_watchers
 
 List all users currently watching an issue.
 
 **Parameters:**
+- `action` (string, required) - Must be "get_watchers"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `issueId` (number, required) - Issue ID number
@@ -1974,7 +2107,8 @@ List all users currently watching an issue.
 **Example:**
 ```javascript
 // Get issue watchers
-const watchers = await mcp.callTool("get_issue_watchers", {
+const watchers = await mcp.callTool("issue_tool", {
+  action: "get_watchers",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   issueId: 123
@@ -1986,13 +2120,12 @@ watchers.forEach(w => console.log(`- ${w.display_name}`));
 
 ---
 
-### Comment Management (5 tools)
-
-#### 9. list_comments
+#### Action: list_comments
 
 List comments for an issue with pagination support.
 
 **Parameters:**
+- `action` (string, required) - Must be "list_comments"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `issueId` (number, required) - Issue ID number
@@ -2001,7 +2134,8 @@ List comments for an issue with pagination support.
 **Example:**
 ```javascript
 // Get issue comments
-const comments = await mcp.callTool("list_comments", {
+const comments = await mcp.callTool("issue_tool", {
+  action: "list_comments",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   issueId: 123
@@ -2015,11 +2149,12 @@ comments.forEach(c => {
 
 ---
 
-#### 10. get_comment
+#### Action: get_comment
 
 Get detailed information about a specific issue comment.
 
 **Parameters:**
+- `action` (string, required) - Must be "get_comment"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `issueId` (number, required) - Issue ID number
@@ -2027,11 +2162,12 @@ Get detailed information about a specific issue comment.
 
 ---
 
-#### 11. add_comment
+#### Action: add_comment
 
 Add a new comment to an issue with markdown support.
 
 **Parameters:**
+- `action` (string, required) - Must be "add_comment"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `issueId` (number, required) - Issue ID number
@@ -2040,29 +2176,31 @@ Add a new comment to an issue with markdown support.
 **Example:**
 ```javascript
 // Add a comment to an issue
-const comment = await mcp.callTool("add_comment", {
+const comment = await mcp.callTool("issue_tool", {
+  action: "add_comment",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   issueId: 123,
   content: `I can confirm this bug. Here's the stack trace:
 
 \`\`\`
-Error: Token expired
-  at OAuthService.refreshToken (oauth-service.ts:45)
-  at BitbucketClient.makeRequest (bitbucket-client.ts:120)
+Error: Action parameter missing
+  at BaseTool.execute (base-tool.ts:45)
+  at ToolHandler.invoke (tool-handler.ts:120)
 \`\`\`
 
-Working on a fix in the \`feature/token-fix\` branch.`
+Working on a fix in the \`bugfix/action-validation\` branch.`
 });
 ```
 
 ---
 
-#### 12. update_comment
+#### Action: update_comment
 
 Update an existing issue comment (requires author permissions).
 
 **Parameters:**
+- `action` (string, required) - Must be "update_comment"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `issueId` (number, required) - Issue ID number
@@ -2071,11 +2209,12 @@ Update an existing issue comment (requires author permissions).
 
 ---
 
-#### 13. delete_comment
+#### Action: delete_comment
 
 Delete an issue comment permanently.
 
 **Parameters:**
+- `action` (string, required) - Must be "delete_comment"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `issueId` (number, required) - Issue ID number
@@ -2085,22 +2224,20 @@ Delete an issue comment permanently.
 
 ---
 
-### Component/Milestone/Version (6 tools)
-
-These tools provide read-only access to project organization metadata.
-
-#### 14. list_components
+#### Action: list_components
 
 List repository components for issue categorization.
 
 **Parameters:**
+- `action` (string, required) - Must be "list_components"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 
 **Example:**
 ```javascript
 // List available components
-const components = await mcp.callTool("list_components", {
+const components = await mcp.callTool("issue_tool", {
+  action: "list_components",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp"
 });
@@ -2111,22 +2248,24 @@ components.forEach(c => console.log(`- ${c.name}`));
 
 ---
 
-#### 15. get_component
+#### Action: get_component
 
 Get detailed information about a specific component.
 
 **Parameters:**
+- `action` (string, required) - Must be "get_component"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `componentId` (number, required) - Component ID number
 
 ---
 
-#### 16. list_milestones
+#### Action: list_milestones
 
 List project milestones with state filtering.
 
 **Parameters:**
+- `action` (string, required) - Must be "list_milestones"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `state` (string, optional) - Filter by state: `open`, `closed`
@@ -2134,7 +2273,8 @@ List project milestones with state filtering.
 **Example:**
 ```javascript
 // List open milestones
-const milestones = await mcp.callTool("list_milestones", {
+const milestones = await mcp.callTool("issue_tool", {
+  action: "list_milestones",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   state: "open"
@@ -2146,22 +2286,24 @@ milestones.forEach(m => console.log(`- ${m.name}`));
 
 ---
 
-#### 17. get_milestone
+#### Action: get_milestone
 
 Get detailed information about a specific milestone.
 
 **Parameters:**
+- `action` (string, required) - Must be "get_milestone"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `milestoneId` (number, required) - Milestone ID number
 
 ---
 
-#### 18. list_versions
+#### Action: list_versions
 
 List project versions with release status filtering.
 
 **Parameters:**
+- `action` (string, required) - Must be "list_versions"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `released` (boolean, optional) - Filter by release status (true/false)
@@ -2169,7 +2311,8 @@ List project versions with release status filtering.
 **Example:**
 ```javascript
 // List unreleased versions
-const versions = await mcp.callTool("list_versions", {
+const versions = await mcp.callTool("issue_tool", {
+  action: "list_versions",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   released: false
@@ -2181,24 +2324,24 @@ versions.forEach(v => console.log(`- ${v.name}`));
 
 ---
 
-#### 19. get_version
+#### Action: get_version
 
 Get detailed information about a specific version.
 
 **Parameters:**
+- `action` (string, required) - Must be "get_version"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `versionId` (number, required) - Version ID number
 
 ---
 
-### Advanced Operations (3 tools)
-
-#### 20. assign_issue
+#### Action: assign
 
 Assign an issue to a specific user for resolution.
 
 **Parameters:**
+- `action` (string, required) - Must be "assign"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `issueId` (number, required) - Issue ID number
@@ -2207,7 +2350,8 @@ Assign an issue to a specific user for resolution.
 **Example:**
 ```javascript
 // Assign issue to developer
-await mcp.callTool("assign_issue", {
+await mcp.callTool("issue_tool", {
+  action: "assign",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   issueId: 123,
@@ -2217,11 +2361,12 @@ await mcp.callTool("assign_issue", {
 
 ---
 
-#### 21. vote_issue
+#### Action: vote
 
 Vote on an issue to show interest and support.
 
 **Parameters:**
+- `action` (string, required) - Must be "vote"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `issueId` (number, required) - Issue ID number
@@ -2229,7 +2374,8 @@ Vote on an issue to show interest and support.
 **Example:**
 ```javascript
 // Vote for a feature request
-await mcp.callTool("vote_issue", {
+await mcp.callTool("issue_tool", {
+  action: "vote",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   issueId: 456
@@ -2238,11 +2384,12 @@ await mcp.callTool("vote_issue", {
 
 ---
 
-#### 22. watch_issue
+#### Action: watch
 
 Watch or unwatch an issue for notifications about changes.
 
 **Parameters:**
+- `action` (string, required) - Must be "watch"
 - `workspaceSlug` (string, required) - Workspace slug
 - `repoSlug` (string, required) - Repository slug
 - `issueId` (number, required) - Issue ID number
@@ -2251,7 +2398,8 @@ Watch or unwatch an issue for notifications about changes.
 **Example:**
 ```javascript
 // Start watching an issue
-await mcp.callTool("watch_issue", {
+await mcp.callTool("issue_tool", {
+  action: "watch",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   issueId: 123,
@@ -2259,7 +2407,8 @@ await mcp.callTool("watch_issue", {
 });
 
 // Stop watching an issue
-await mcp.callTool("watch_issue", {
+await mcp.callTool("issue_tool", {
+  action: "watch",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   issueId: 123,
@@ -2271,11 +2420,12 @@ await mcp.callTool("watch_issue", {
 
 ## Common Workflows
 
-### Workflow 1: Complete Feature Development
+### Workflow 1: Complete Feature Development (v2.1 Action-Based)
 
 ```javascript
 // 1. Create feature branch from develop
-const branch = await mcp.callTool("create_branch", {
+const branch = await mcp.callTool("branch_tool", {
+  action: "create",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   branchName: "feature/user-authentication",
@@ -2286,7 +2436,8 @@ const branch = await mcp.callTool("create_branch", {
 // ... development work ...
 
 // 3. Create pull request
-const pr = await mcp.callTool("create_pull_request", {
+const pr = await mcp.callTool("pull_request_tool", {
+  action: "create",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   title: "Add user authentication system",
@@ -2297,7 +2448,8 @@ const pr = await mcp.callTool("create_pull_request", {
 });
 
 // 4. Request review (via comments)
-await mcp.callTool("add_comment", {
+await mcp.callTool("pull_request_tool", {
+  action: "add_comment",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   pullRequestId: pr.id,
@@ -2305,7 +2457,8 @@ await mcp.callTool("add_comment", {
 });
 
 // 5. After approval, merge
-const merged = await mcp.callTool("merge_pull_request", {
+const merged = await mcp.callTool("pull_request_tool", {
+  action: "merge",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   pullRequestId: pr.id
@@ -2316,22 +2469,24 @@ console.log(`Feature merged! Commit: ${merged.merge_commit.hash}`);
 
 ---
 
-### Workflow 2: Bug Tracking and Resolution
+### Workflow 2: Bug Tracking and Resolution (v2.1 Action-Based)
 
 ```javascript
 // 1. Create bug issue
-const bug = await mcp.callTool("create_issue", {
+const bug = await mcp.callTool("issue_tool", {
+  action: "create",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
-  title: "Token refresh fails after 1 hour",
-  content: "OAuth tokens expire prematurely...",
+  title: "Action parameter validation missing",
+  content: "Consolidated tools don't validate action parameter...",
   kind: "bug",
   priority: "major",
-  component: "Authentication"
+  component: "Tools"
 });
 
 // 2. Assign to developer
-await mcp.callTool("assign_issue", {
+await mcp.callTool("issue_tool", {
+  action: "assign",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   issueId: bug.id,
@@ -2339,25 +2494,28 @@ await mcp.callTool("assign_issue", {
 });
 
 // 3. Create bugfix branch
-const bugfixBranch = await mcp.callTool("create_branch", {
+const bugfixBranch = await mcp.callTool("branch_tool", {
+  action: "create",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
-  branchName: `bugfix/token-refresh-issue-${bug.id}`,
+  branchName: `bugfix/action-validation-issue-${bug.id}`,
   sourceBranch: "develop"
 });
 
 // 4. After fix, create PR with issue reference
-const fixPR = await mcp.callTool("create_pull_request", {
+const fixPR = await mcp.callTool("pull_request_tool", {
+  action: "create",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
-  title: `Fix token refresh expiration (closes #${bug.id})`,
-  sourceBranch: `bugfix/token-refresh-issue-${bug.id}`,
+  title: `Fix action validation (closes #${bug.id})`,
+  sourceBranch: `bugfix/action-validation-issue-${bug.id}`,
   destinationBranch: "develop",
-  description: `Fixes #${bug.id}\n\nUpdated token expiration to 2 hours.`
+  description: `Fixes #${bug.id}\n\nAdded validation for action parameter.`
 });
 
 // 5. After merge, resolve issue
-await mcp.callTool("update_issue", {
+await mcp.callTool("issue_tool", {
+  action: "update",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   issueId: bug.id,
@@ -2365,35 +2523,39 @@ await mcp.callTool("update_issue", {
 });
 
 // 6. Add resolution comment
-await mcp.callTool("add_comment", {
+await mcp.callTool("issue_tool", {
+  action: "add_comment",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   issueId: bug.id,
-  content: `Fixed in PR #${fixPR.id}. Token expiration now correctly set to 2 hours.`
+  content: `Fixed in PR #${fixPR.id}. Action validation now enforced.`
 });
 ```
 
 ---
 
-### Workflow 3: Code Review Process
+### Workflow 3: Code Review Process (v2.1 Action-Based)
 
 ```javascript
 // 1. List open pull requests
-const openPRs = await mcp.callTool("list_pull_requests", {
+const openPRs = await mcp.callTool("pull_request_tool", {
+  action: "list",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   state: "OPEN"
 });
 
 // 2. Review specific PR
-const pr = await mcp.callTool("get_pull_request", {
+const pr = await mcp.callTool("pull_request_tool", {
+  action: "get",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   pullRequestId: openPRs[0].id
 });
 
 // 3. Get commits to review
-const commits = await mcp.callTool("list_commits", {
+const commits = await mcp.callTool("commit_tool", {
+  action: "list",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   include: pr.source.branch.name,
@@ -2402,7 +2564,8 @@ const commits = await mcp.callTool("list_commits", {
 
 // 4. Review changes in each commit
 for (const commit of commits) {
-  const diff = await mcp.callTool("get_commit_diff", {
+  const diff = await mcp.callTool("commit_tool", {
+    action: "get_diff",
     workspaceSlug: "gohcl",
     repoSlug: "bitbucket-mcp",
     commitHash: commit.hash
@@ -2413,20 +2576,22 @@ for (const commit of commits) {
 }
 
 // 5. Add review comments
-await mcp.callTool("add_comment", {
+await mcp.callTool("pull_request_tool", {
+  action: "add_comment",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   pullRequestId: pr.id,
   content: `Reviewed changes. Suggestions:
-- Add error handling in oauth-service.ts
-- Update tests for new functionality
-- Document the new API endpoints
+- Add JSDoc comments for new action methods
+- Add unit tests for action routing
+- Update TOOLS.md with action examples
 
 Otherwise looks good!`
 });
 
 // 6. Approve after changes
-await mcp.callTool("approve_pull_request", {
+await mcp.callTool("pull_request_tool", {
+  action: "approve",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   pullRequestId: pr.id
@@ -2435,19 +2600,21 @@ await mcp.callTool("approve_pull_request", {
 
 ---
 
-### Workflow 4: Release Preparation
+### Workflow 4: Release Preparation (v2.1 Action-Based)
 
 ```javascript
 // 1. Create release branch
-const releaseBranch = await mcp.callTool("create_branch", {
+const releaseBranch = await mcp.callTool("branch_tool", {
+  action: "create",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
-  branchName: "release/v2.0",
+  branchName: "release/v2.1",
   sourceBranch: "develop"
 });
 
 // 2. Get all commits since last release
-const releaseCommits = await mcp.callTool("list_commits", {
+const releaseCommits = await mcp.callTool("commit_tool", {
+  action: "list",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   include: "develop",
@@ -2455,17 +2622,18 @@ const releaseCommits = await mcp.callTool("list_commits", {
 });
 
 // 3. Generate changelog from commits
-console.log("## v2.0 Release Notes\n");
+console.log("## v2.1 Release Notes\n");
 releaseCommits.forEach(commit => {
   console.log(`- ${commit.message.split('\n')[0]} (${commit.hash.substring(0, 7)})`);
 });
 
 // 4. List resolved issues for release
-const resolvedIssues = await mcp.callTool("list_issues", {
+const resolvedIssues = await mcp.callTool("issue_tool", {
+  action: "list",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
   state: "resolved",
-  milestone: "v2.0"
+  milestone: "v2.1"
 });
 
 console.log(`\n### Fixed Issues (${resolvedIssues.length})\n`);
@@ -2474,13 +2642,14 @@ resolvedIssues.forEach(issue => {
 });
 
 // 5. Create release PR to master
-const releasePR = await mcp.callTool("create_pull_request", {
+const releasePR = await mcp.callTool("pull_request_tool", {
+  action: "create",
   workspaceSlug: "gohcl",
   repoSlug: "bitbucket-mcp",
-  title: "Release v2.0",
-  sourceBranch: "release/v2.0",
+  title: "Release v2.1",
+  sourceBranch: "release/v2.1",
   destinationBranch: "master",
-  description: "Release v2.0 with new features and bug fixes"
+  description: "Release v2.1 with action-based tool consolidation"
 });
 ```
 
@@ -2518,7 +2687,8 @@ All MCP tools return standardized error responses:
 
 ```javascript
 try {
-  const result = await mcp.callTool("create_repository", {
+  const result = await mcp.callTool("repository_tool", {
+    action: "create",
     workspaceSlug: "gohcl",
     name: "new-repo"
   });
@@ -2558,35 +2728,42 @@ try {
 - **Rate Limiting**: Implement client-side rate limiting to avoid 429 errors
 - **Caching**: Cache frequently accessed data (workspace info, repository metadata)
 
-### 3. Branching and Git Flow
+### 3. Action-Based Tool Usage (v2.1)
+
+- **Specify Action Parameter**: Always include the `action` parameter in consolidated tools
+- **Validate Actions**: Check tool documentation for available actions
+- **Type Safety**: Use TypeScript types for action parameters
+- **Error Handling**: Handle action-specific errors appropriately
+
+### 4. Branching and Git Flow
 
 - **Follow Conventions**: Use consistent branch naming (feature/, bugfix/, hotfix/)
 - **Target Correct Branch**: PRs to develop for features, master for hotfixes
 - **Delete Merged Branches**: Clean up branches after successful merge
 - **Protection Rules**: Respect branch protection and required approvals
 
-### 4. Code Review Workflow
+### 5. Code Review Workflow
 
 - **Descriptive PRs**: Write clear titles and comprehensive descriptions
 - **Small Changes**: Keep PRs focused and reviewable in size
 - **Respond to Comments**: Address all review feedback
 - **Test Before Merge**: Ensure all tests pass and builds succeed
 
-### 5. Issue Tracking
+### 6. Issue Tracking
 
 - **Clear Titles**: Use descriptive, searchable issue titles
 - **Detailed Descriptions**: Provide reproduction steps, expected vs actual behavior
 - **Proper Categorization**: Use components, milestones, and versions
 - **Regular Updates**: Keep issues updated with progress and findings
 
-### 6. Error Recovery
+### 7. Error Recovery
 
 - **Graceful Degradation**: Handle API failures without crashing
 - **Retry Logic**: Implement exponential backoff for transient failures
 - **User Feedback**: Provide clear error messages to users
 - **Fallback Options**: Have alternative workflows for critical operations
 
-### 7. Documentation
+### 8. Documentation
 
 - **Comment Complex Logic**: Use inline comments for non-obvious code
 - **Update README**: Keep repository documentation current
@@ -2604,6 +2781,7 @@ try {
 
 ---
 
-**Document Version:** 2.0
-**Last Updated:** 2025-10-23
+**Document Version:** 2.1
+**Last Updated:** 2025-10-24
 **Repository:** gohcl/bitbucket-mcp
+**Major Changes:** Action-based tool consolidation (6 tools with 46 actions)

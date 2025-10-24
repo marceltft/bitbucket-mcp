@@ -2,10 +2,10 @@
 
 A comprehensive Model Context Protocol (MCP) server that enables Claude to interact with Bitbucket Cloud repositories through simple token-based authentication. Provides full repository management, pull request workflows, branch operations, commit analysis, and issue tracking capabilities.
 
-## ✨ v2.0 Key Features
+## ✨ v2.1 Key Features
 
 - 🔑 **Simple Token Authentication** - API Token or Repository Access Token (no OAuth complexity)
-- 🛠️ **24 MCP Tools** - Complete Bitbucket API integration across 6 categories
+- 🛠️ **6 Consolidated MCP Tools** - Complete Bitbucket API integration with action-based routing (46 total actions)
 - 📁 **Repository Management** - Full CRUD operations for repositories
 - 🌿 **Branch Operations** - Git Flow support with branching model integration
 - 🔄 **Pull Request Workflows** - Complete code review lifecycle with approvals and comments
@@ -14,6 +14,7 @@ A comprehensive Model Context Protocol (MCP) server that enables Claude to inter
 - 📝 **Type-Safe** - Full TypeScript implementation with Zod validation
 - 🚀 **High Performance** - Rate limiting and optimized connection pooling
 - 📄 **File-Based Logging** - Structured logging to files (no web server overhead)
+- 🎯 **Action-Based Routing** - Single tool per category with action parameter for cleaner API
 
 ## 🚀 Quick Start
 
@@ -108,80 +109,122 @@ npm start
 # Or restart Claude Desktop to load the MCP server
 ```
 
-## 🛠️ Available Tools (24 Total)
+## 🛠️ Available Tools (6 Consolidated Tools with 46 Actions)
 
-| Category | Count | Tools |
-|----------|-------|-------|
-| **Workspace** | 2 | `list_workspaces`, `get_workspace` |
-| **Repository** | 5 | `list_repositories`, `get_repository`, `create_repository`, `update_repository`, `delete_repository` |
-| **Branch** | 7 | `list_branches`, `get_branch`, `create_branch`, `delete_branch`, `get_branching_model`, `get_branch_permissions`, `get_default_reviewers` |
-| **Pull Request** | 8 | `list_pull_requests`, `get_pull_request`, `create_pull_request`, `approve_pull_request`, `unapprove_pull_request`, `merge_pull_request`, `decline_pull_request`, `add_comment`, `get_comments` |
-| **Commit** | 4 | `list_commits`, `get_commit`, `get_commit_diff`, `get_commit_patch` |
-| **Issue** | 21 | Issue CRUD, comments, components, milestones, versions, assignment, voting, watching |
+**v2.1 introduces action-based routing**: Each category now has a single consolidated tool that accepts an `action` parameter to determine the specific operation. This simplifies the tool interface while maintaining all functionality.
+
+| Category | Actions | Consolidated Tool |
+|----------|---------|-------------------|
+| **Workspace** | 2 | `manage_workspaces` (list, get) |
+| **Repository** | 5 | `manage_repositories` (list, get, create, update, delete) |
+| **Branch** | 7 | `manage_branches` (list, get, create, delete, get_model, get_permissions, get_reviewers) |
+| **Pull Request** | 9 | `manage_pull_requests` (list, get, create, approve, unapprove, merge, decline, add_comment, get_comments) |
+| **Commit** | 4 | `manage_commits` (list, get, get_diff, get_patch) |
+| **Issue** | 19 | `manage_issues` (19 actions for CRUD, comments, metadata, and workflow operations) |
 
 ### Workspace Management
 
-**Tools**: `list_workspaces`, `get_workspace`
+**Tool**: `manage_workspaces` with actions: `list`, `get`
 
 ```
 "List all my Bitbucket workspaces"
+→ manage_workspaces({ action: 'list' })
+
 "Show details for workspace my-org"
+→ manage_workspaces({ action: 'get', workspace: 'my-org' })
 ```
 
 ### Repository Operations
 
-**Tools**: `list_repositories`, `get_repository`, `create_repository`, `update_repository`, `delete_repository`
+**Tool**: `manage_repositories` with actions: `list`, `get`, `create`, `update`, `delete`
 
 ```
 "List all repositories in my-workspace"
+→ manage_repositories({ action: 'list', workspaceSlug: 'my-workspace' })
+
 "Create a new private repository called 'awesome-project'"
+→ manage_repositories({ action: 'create', workspaceSlug: 'my-workspace', name: 'awesome-project', isPrivate: true })
+
 "Update the description for my-workspace/my-repo"
+→ manage_repositories({ action: 'update', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', description: 'New description' })
+
 "Delete repository my-workspace/old-project"
+→ manage_repositories({ action: 'delete', workspaceSlug: 'my-workspace', repoSlug: 'old-project' })
 ```
 
 ### Branch Management
 
-**Tools**: `list_branches`, `get_branch`, `create_branch`, `delete_branch`, `get_branching_model`, `get_branch_permissions`, `get_default_reviewers`
+**Tool**: `manage_branches` with actions: `list`, `get`, `create`, `delete`, `get_model`, `get_permissions`, `get_reviewers`
 
 ```
 "List all branches in my-workspace/my-repo"
+→ manage_branches({ action: 'list', workspaceSlug: 'my-workspace', repoSlug: 'my-repo' })
+
 "Create a new branch called 'feature/auth' from develop"
+→ manage_branches({ action: 'create', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', branchName: 'feature/auth', sourceBranch: 'develop' })
+
 "Show the branching model for my-workspace/my-repo"
+→ manage_branches({ action: 'get_model', workspaceSlug: 'my-workspace', repoSlug: 'my-repo' })
+
 "Delete the old-feature branch"
+→ manage_branches({ action: 'delete', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', branchName: 'old-feature' })
 ```
 
 ### Pull Request Workflows
 
-**Tools**: `list_pull_requests`, `get_pull_request`, `create_pull_request`, `approve_pull_request`, `unapprove_pull_request`, `merge_pull_request`, `decline_pull_request`, `add_comment`, `get_comments`
+**Tool**: `manage_pull_requests` with actions: `list`, `get`, `create`, `approve`, `unapprove`, `merge`, `decline`, `add_comment`, `get_comments`
 
 ```
 "List open pull requests in my-workspace/my-repo"
+→ manage_pull_requests({ action: 'list', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', state: 'OPEN' })
+
 "Create a pull request from feature/auth to main titled 'Add authentication'"
+→ manage_pull_requests({ action: 'create', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', title: 'Add authentication', sourceBranch: 'feature/auth', destinationBranch: 'main' })
+
 "Approve pull request #42"
+→ manage_pull_requests({ action: 'approve', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', pullRequestId: 42 })
+
 "Add a comment to PR #15: 'Great work! Just one suggestion...'"
+→ manage_pull_requests({ action: 'add_comment', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', pullRequestId: 15, content: 'Great work! Just one suggestion...' })
+
 "Merge pull request #42"
+→ manage_pull_requests({ action: 'merge', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', pullRequestId: 42 })
 ```
 
 ### Commit Analysis
 
-**Tools**: `list_commits`, `get_commit`, `get_commit_diff`, `get_commit_patch`
+**Tool**: `manage_commits` with actions: `list`, `get`, `get_diff`, `get_patch`
 
 ```
 "List recent commits on the main branch"
+→ manage_commits({ action: 'list', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', branch: 'main' })
+
 "Show me the diff for commit abc123"
+→ manage_commits({ action: 'get_diff', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', commitHash: 'abc123' })
+
 "Get details for commit abc123def456"
+→ manage_commits({ action: 'get', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', commitHash: 'abc123def456' })
+
 "Generate a patch for commit abc123"
+→ manage_commits({ action: 'get_patch', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', commitHash: 'abc123' })
 ```
 
 ### Issue Tracking
 
-**Tools**: 21 comprehensive issue management tools including creation, updates, comments, components, milestones, versions, assignment, voting, and watching
+**Tool**: `manage_issues` with 19 actions for comprehensive issue management including CRUD operations, comments, components, milestones, versions, assignment, voting, and watching
 
 ```
 "Create a bug report titled 'Login page crashes on mobile'"
+→ manage_issues({ action: 'create', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', title: 'Login page crashes on mobile', kind: 'bug' })
+
 "List all open issues assigned to john-doe"
+→ manage_issues({ action: 'list', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', state: 'open', assignee: 'john-doe' })
+
 "Add a comment to issue #123: 'Fixed in latest commit'"
+→ manage_issues({ action: 'add_comment', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', issueId: 123, content: 'Fixed in latest commit' })
+
 "Assign issue #45 to jane-smith"
+→ manage_issues({ action: 'assign', workspaceSlug: 'my-workspace', repoSlug: 'my-repo', issueId: 45, assignee: 'jane-smith' })
 ```
 
 ## ⚙️ Configuration
@@ -302,7 +345,7 @@ bitbucket-mcp/
 
 ### Core Components
 
-- **Tool System** - 24 MCP tools organized by domain (Workspace, Repository, Branch, PR, Commit, Issue)
+- **Tool System** - 6 consolidated MCP tools with action-based routing (46 total actions across Workspace, Repository, Branch, PR, Commit, Issue domains)
 - **Authentication** - Simple token-based auth with dual method support
 - **HTTP Client** - Axios-based Bitbucket API client with rate limiting
 - **Type Safety** - Full TypeScript with Zod runtime validation
@@ -383,7 +426,7 @@ npm start
 - **Project**: `SOLN` (Stat Solutions)
 - **Type**: Private Repository
 - **Language**: TypeScript
-- **Version**: 2.0.0
+- **Version**: 2.1.0
 
 ### Related Resources
 
@@ -402,6 +445,7 @@ If you're upgrading from v1.x (OAuth-based):
 - **Web Server**: Removed (no OAuth callbacks or log viewer)
 - **Token Storage**: Removed (tokens now via environment variables only)
 - **Tools**: 26 → 24 tools (removed `get_auth_url` and `exchange_code_for_token`)
+- **v2.1 Tools**: 24 → 6 consolidated tools with action-based routing (46 actions total)
 
 ### Migration Steps
 
@@ -439,62 +483,62 @@ See **[MIGRATION.md](MIGRATION.md)** for detailed migration guide.
 
 ```
 User: "List all repositories in my-workspace"
-Claude: *uses list_repositories tool*
+Claude: *uses manage_repositories with action: 'list'*
 
 User: "Create a new private repository called 'api-service' in my-workspace with description 'Backend API service'"
-Claude: *uses create_repository tool*
+Claude: *uses manage_repositories with action: 'create'*
 
 User: "Show me details for my-workspace/api-service"
-Claude: *uses get_repository tool*
+Claude: *uses manage_repositories with action: 'get'*
 ```
 
 ### Branch and Pull Request Workflow
 
 ```
 User: "Create a feature branch called 'feature/user-auth' from develop in my-workspace/api-service"
-Claude: *uses create_branch tool*
+Claude: *uses manage_branches with action: 'create'*
 
 User: "Make some changes..."
 User: "Create a pull request from feature/user-auth to develop titled 'Add user authentication system'"
-Claude: *uses create_pull_request tool*
+Claude: *uses manage_pull_requests with action: 'create'*
 
 User: "Add a comment to PR #5: 'Please review the error handling in auth.ts'"
-Claude: *uses add_comment tool*
+Claude: *uses manage_pull_requests with action: 'add_comment'*
 
 User: "Approve PR #5"
-Claude: *uses approve_pull_request tool*
+Claude: *uses manage_pull_requests with action: 'approve'*
 
 User: "Merge PR #5"
-Claude: *uses merge_pull_request tool*
+Claude: *uses manage_pull_requests with action: 'merge'*
 ```
 
 ### Commit Analysis Workflow
 
 ```
 User: "Show me the last 10 commits on the main branch of my-workspace/api-service"
-Claude: *uses list_commits tool*
+Claude: *uses manage_commits with action: 'list'*
 
 User: "Get the diff for commit abc123"
-Claude: *uses get_commit_diff tool*
+Claude: *uses manage_commits with action: 'get_diff'*
 
 User: "Generate a patch file for commit abc123"
-Claude: *uses get_commit_patch tool*
+Claude: *uses manage_commits with action: 'get_patch'*
 ```
 
 ### Issue Tracking Workflow
 
 ```
 User: "Create a bug report in my-workspace/api-service titled 'Login endpoint returns 500 on invalid credentials'"
-Claude: *uses create_issue tool*
+Claude: *uses manage_issues with action: 'create'*
 
 User: "List all open bugs"
-Claude: *uses list_issues tool with filters*
+Claude: *uses manage_issues with action: 'list' and filters*
 
 User: "Add a comment to issue #12: 'Fixed in commit abc123'"
-Claude: *uses add_comment tool*
+Claude: *uses manage_issues with action: 'add_comment'*
 
 User: "Assign issue #12 to john-doe"
-Claude: *uses assign_issue tool*
+Claude: *uses manage_issues with action: 'assign'*
 ```
 
 ## 🤝 Contributing
@@ -550,9 +594,18 @@ MIT License - see [LICENSE](LICENSE) file for details.
 - **Architecture Questions**: Review [Architecture Guide](docs/Architecture.md)
 - **Bitbucket API**: [Official Bitbucket Cloud API Docs](https://developer.atlassian.com/cloud/bitbucket/rest/intro/)
 
-## ⚡ What's New in v2.0
+## ⚡ What's New in v2.1
 
-### Major Changes
+### v2.1 Tool Consolidation
+
+- ✅ **Action-Based Routing** - 6 consolidated tools instead of 24 individual tools
+- ✅ **Cleaner API** - Single tool per domain with `action` parameter
+- ✅ **46 Total Actions** - All functionality preserved across workspace, repository, branch, PR, commit, and issue domains
+- ✅ **Better Organization** - Logical grouping of related operations
+- ✅ **Simplified Discovery** - Easier to find and use the right tool
+- ✅ **Backward Compatible** - Maintains all existing capabilities
+
+### v2.0 Major Changes
 
 - ✅ **Simplified Authentication** - Removed OAuth, added simple token-based auth
 - ✅ **No Web Server** - Removed persistent Express server and log viewer
@@ -562,12 +615,18 @@ MIT License - see [LICENSE](LICENSE) file for details.
 - ✅ **Easier Configuration** - Simple environment variables only
 - ✅ **Better Multi-Instance Support** - No port conflicts or shared state
 
-### Breaking Changes
+### Breaking Changes from v2.0
 
 - 🔴 **OAuth Removed** - Must migrate to API Token or Repository Token
 - 🔴 **Web Server Removed** - No log viewer or OAuth callbacks
 - 🔴 **Tools Removed** - `get_auth_url` and `exchange_code_for_token` removed
 - 🔴 **Configuration Changed** - New environment variables required
+
+### Breaking Changes from v2.1
+
+- 🟡 **Tool Consolidation** - 24 individual tools → 6 consolidated tools with actions
+- 🟡 **Action Parameter Required** - All tools now require an `action` parameter to specify the operation
+- 🟡 **Tool Name Changes** - Use `manage_*` tools instead of individual operation tools
 
 See **[MIGRATION.md](MIGRATION.md)** for upgrade instructions.
 

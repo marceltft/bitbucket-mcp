@@ -11,7 +11,7 @@ This is a Model Context Protocol (MCP) server that provides comprehensive integr
 - **Owner**: Kurt Wolf
 - **Type**: Private Repository
 - **Language**: TypeScript
-- **Version**: 1.0.0
+- **Version**: 2.1.0
 - **Created**: 2025-09-22
 
 ### URLs and Access
@@ -54,10 +54,11 @@ The Bitbucket MCP Server provides Claude with comprehensive Bitbucket API capabi
 - **Commit Analysis** - History, diffs, and patch generation
 - **Issue Tracking** - Full issue lifecycle management
 - **Capability-Based Tool Filtering** - Dynamic tool availability based on authentication scope
+- **Consolidated Tool Architecture** - Action-based routing reduces complexity while maintaining full functionality
 
 ## Architecture
 
-The server is built with modern TypeScript and follows a modular architecture:
+The server is built with modern TypeScript and follows a modular architecture with v2.1 consolidated tools:
 
 ### Core Infrastructure
 - **`src/index.ts`** - Main MCP server with tool orchestration and capability filtering
@@ -65,76 +66,178 @@ The server is built with modern TypeScript and follows a modular architecture:
 - **`src/auth-capabilities.ts`** - Authentication capability detection and tool filtering
 - **`src/clients/index.ts`** - HTTP API client for Bitbucket integration
 - **`src/types.ts`** - TypeScript types and Zod validation schemas
+- **`src/types/consolidated-tools.ts`** - Discriminated union types for consolidated tool actions
 - **`src/config.ts`** - Configuration management
 - **`src/logger.ts`** - Structured logging system
 - **`src/rate-limiter.ts`** - API rate limiting and throttling
 - **`src/error-handler.ts`** - Centralized error handling
 - **`src/token-validator.ts`** - Authentication token validation
 
-### Tool System Architecture
+### Tool System Architecture (v2.1 Consolidation)
+
+The v2.1 release introduces a consolidated tool architecture that groups related operations under single tools with action-based routing:
+
 - **`src/tools/base-tool.ts`** - Abstract base class with capability requirements
-- **`src/tools/workspace-tools.ts`** - Workspace management
-- **`src/tools/repository-tools.ts`** - Repository CRUD operations
-- **`src/tools/branch-tools.ts`** - Branch management and Git Flow
-- **`src/tools/pull-request-tools.ts`** - PR workflows and reviews
-- **`src/tools/commit-tools.ts`** - Commit history and analysis
-- **`src/tools/issue-tools.ts`** - Issue tracking and management
+- **`src/tools/consolidated-base-tool.ts`** - Base class for action-based consolidated tools
+- **`src/tools/workspace-tools.ts`** - Consolidated workspace management (2 actions)
+- **`src/tools/repository-tools.ts`** - Consolidated repository CRUD operations (5 actions)
+- **`src/tools/branch-tools.ts`** - Consolidated branch management and Git Flow (7 actions)
+- **`src/tools/pull-request-tools.ts`** - Consolidated PR workflows and reviews (9 actions)
+- **`src/tools/commit-tools.ts`** - Consolidated commit history and analysis (4 actions)
+- **`src/tools/issue-tools.ts`** - Consolidated issue tracking and management (21 actions)
 - **`src/tools/index.ts`** - Centralized tool exports and documentation
+
+**Consolidation Benefits:**
+- **Reduced Complexity**: 6 consolidated tools instead of 48 individual tools
+- **Action-Based Routing**: Single tool handles multiple related operations via `action` parameter
+- **Type Safety**: Discriminated union types ensure compile-time validation
+- **Consistent Patterns**: All consolidated tools follow the same action-routing architecture
+- **Easier Discovery**: Related operations grouped together for better UX
+- **Backward Compatible**: Internal handlers maintain same logic as v2.0 tools
 
 ### Key Features
 1. **Token-Based Authentication** - Support for API Token and Repository Token methods
 2. **Capability-Based Tool Filtering** - Dynamic tool availability based on authentication scope
-3. **Type Safety** - Full TypeScript implementation with Zod validation
-4. **Modular Design** - Extensible tool system with clean separation of concerns
-5. **Comprehensive Error Handling** - Robust error management across all operations
-6. **Rate Limiting** - Built-in API throttling to respect Bitbucket limits
-7. **Structured Logging** - Comprehensive logging for monitoring and debugging
+3. **Type Safety** - Full TypeScript implementation with Zod validation and discriminated unions
+4. **Consolidated Tools** - Action-based routing reduces tool count while maintaining functionality
+5. **Modular Design** - Extensible tool system with clean separation of concerns
+6. **Comprehensive Error Handling** - Robust error management across all operations
+7. **Rate Limiting** - Built-in API throttling to respect Bitbucket limits
+8. **Structured Logging** - Comprehensive logging for monitoring and debugging
 
 ## Available Tools
 
-### Workspace Management (2 tools)
-- **`list_workspaces`** - List all accessible workspaces
-- **`get_workspace`** - Get detailed workspace information
+The v2.1 release consolidates 48 individual operations into **6 consolidated tools** with **48 total actions**, using action-based routing for simplified tool management.
 
-### Repository Management (5 tools)
-- **`list_repositories`** - List repositories in a workspace
-- **`get_repository`** - Get detailed repository information
-- **`create_repository`** - Create new repositories with privacy settings
-- **`update_repository`** - Update repository settings and metadata
-- **`delete_repository`** - Delete repositories (use with caution)
+### Workspace Management - `manage_workspaces` (2 actions)
+Consolidated tool for workspace operations with action-based routing.
 
-### Branch Management (7 tools)
-- **`list_branches`** - List all branches with commit information
-- **`get_branch`** - Get detailed branch information
-- **`create_branch`** - Create new branches from existing branches
-- **`delete_branch`** - Delete branches (with safety checks)
-- **`get_branching_model`** - Get Git Flow/branching model configuration
-- **`get_branch_permissions`** - Get branch protection rules and restrictions
-- **`get_default_reviewers`** - View automatic reviewer assignments
+**Actions:**
+- **`list`** - List all accessible workspaces
+- **`get`** - Get detailed workspace information
 
-### Pull Request Operations (9 tools)
-- **`list_pull_requests`** - List PRs with state filtering (OPEN, MERGED, DECLINED, SUPERSEDED)
-- **`get_pull_request`** - Get detailed PR information and metadata
-- **`create_pull_request`** - Create new pull requests between branches
-- **`approve_pull_request`** - Approve pull requests for merge workflows
-- **`unapprove_pull_request`** - Remove approval from pull requests
-- **`merge_pull_request`** - Merge approved pull requests
-- **`decline_pull_request`** - Decline pull requests
+**Example:**
+```typescript
+// List workspaces
+{ action: 'list' }
+
+// Get specific workspace
+{ action: 'get', workspace: 'gohcl' }
+```
+
+### Repository Management - `manage_repositories` (5 actions)
+Consolidated tool for repository lifecycle management with action-based routing.
+
+**Actions:**
+- **`list`** - List repositories in a workspace
+- **`get`** - Get detailed repository information
+- **`create`** - Create new repositories with privacy settings
+- **`update`** - Update repository settings and metadata
+- **`delete`** - Delete repositories (use with caution)
+
+**Example:**
+```typescript
+// List repositories
+{ action: 'list', workspaceSlug: 'gohcl' }
+
+// Get repository details
+{ action: 'get', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp' }
+
+// Create repository
+{ action: 'create', workspaceSlug: 'gohcl', name: 'new-repo', isPrivate: true }
+```
+
+### Branch Management - `manage_branches` (7 actions)
+Consolidated tool for branch lifecycle and configuration with action-based routing.
+
+**Actions:**
+- **`list`** - List all branches with commit information
+- **`get`** - Get detailed branch information
+- **`create`** - Create new branches from existing branches
+- **`delete`** - Delete branches (with safety checks)
+- **`get_model`** - Get Git Flow/branching model configuration
+- **`get_permissions`** - Get branch protection rules and restrictions
+- **`get_reviewers`** - View automatic reviewer assignments
+
+**Example:**
+```typescript
+// List branches
+{ action: 'list', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp' }
+
+// Create feature branch
+{ action: 'create', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp',
+  branchName: 'feature/new-feature', sourceBranch: 'develop' }
+```
+
+### Pull Request Operations - `manage_pull_requests` (9 actions)
+Consolidated tool for PR workflows and comment management with action-based routing.
+
+**Actions:**
+- **`list`** - List PRs with state filtering (OPEN, MERGED, DECLINED, SUPERSEDED)
+- **`get`** - Get detailed PR information and metadata
+- **`create`** - Create new pull requests between branches
+- **`approve`** - Approve pull requests for merge workflows
+- **`unapprove`** - Remove approval from pull requests
+- **`merge`** - Merge approved pull requests
+- **`decline`** - Decline pull requests
+- **`list_comments`** - Retrieve all comments for pull requests
 - **`add_comment`** - Add comments and discussions to pull requests
-- **`get_comments`** - Retrieve all comments for pull requests
 
-### Commit Management (4 tools)
-- **`list_commits`** - List commits with branch filtering and pagination
-- **`get_commit`** - Get detailed commit information and metadata
-- **`get_commit_diff`** - Generate diffs showing commit changes
-- **`get_commit_patch`** - Generate Git-compatible patches
+**Example:**
+```typescript
+// List open PRs
+{ action: 'list', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp', state: 'OPEN' }
 
-### Issue Tracking (21 tools)
-- **Issue CRUD**: `list_issues`, `get_issue`, `create_issue`, `update_issue`, `delete_issue`
-- **Issue Search**: `search_issues`, `get_issue_changes`, `get_issue_watchers`
+// Create PR
+{ action: 'create', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp',
+  title: 'New Feature', sourceBranch: 'feature/auth', destinationBranch: 'develop' }
+
+// Approve PR
+{ action: 'approve', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp', pullRequestId: 15 }
+```
+
+### Commit Management - `query_commits` (4 actions)
+Consolidated tool for commit querying and analysis with action-based routing.
+
+**Actions:**
+- **`list`** - List commits with branch filtering and pagination
+- **`get`** - Get detailed commit information and metadata
+- **`get_diff`** - Generate diffs showing commit changes
+- **`get_patch`** - Generate Git-compatible patches
+
+**Example:**
+```typescript
+// List commits on develop
+{ action: 'list', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp', branch: 'develop' }
+
+// Get commit diff
+{ action: 'get_diff', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp',
+  commitHash: 'abc123def456' }
+```
+
+### Issue Tracking - `manage_issues` (21 actions)
+Consolidated tool for issue tracking, comments, and metadata with action-based routing.
+
+**Actions:**
+- **Issue CRUD**: `list`, `get`, `create`, `update`, `delete`
+- **Issue Search**: `search`, `get_changes`, `get_watchers`
 - **Comments**: `list_comments`, `get_comment`, `add_comment`, `update_comment`, `delete_comment`
-- **Issue Actions**: `assign_issue`, `vote_issue`, `watch_issue`
+- **Issue Actions**: `assign`, `vote`, `watch`
 - **Metadata**: `list_components`, `get_component`, `list_milestones`, `get_milestone`, `list_versions`, `get_version`
+
+**Example:**
+```typescript
+// List issues
+{ action: 'list', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp' }
+
+// Create issue
+{ action: 'create', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp',
+  title: 'Bug fix needed', content: 'Description...', kind: 'bug' }
+
+// Add comment
+{ action: 'add_comment', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp',
+  issueId: 123, content: 'Working on this...' }
+```
 
 > **Note**: Issue tools require API Token authentication. Repository tokens do not have access to issue tracking.
 
@@ -248,8 +351,8 @@ Add this to your Claude MCP configuration file (`.claude/mcp.json` or similar):
 
 The server intelligently filters which tools are available based on your authentication method:
 
-- **API Token**: All 26+ tools available
-- **Repository Token**: Only repository, branch, PR, and commit tools available
+- **API Token**: All 6 consolidated tools available (48 total actions)
+- **Repository Token**: Only repository, branch, PR, and commit tools available (25 actions)
 
 ## Git Workflow Guidelines
 
@@ -287,91 +390,173 @@ The server intelligently filters which tools are available based on your authent
 6. **Run linting**: `npm run lint` before committing
 7. **Build project**: `npm run build` to verify compilation
 8. **Use Git Flow**: Follow the established branching model
+9. **Use action-based tools**: All tools in v2.1 use `action` parameter for routing
 
-### Common MCP Operations
+### Common MCP Operations (v2.1 Action-Based)
 ```bash
 # List current branches
-mcp__bitbucket__list_branches gohcl bitbucket-mcp
+mcp__bitbucket__manage_branches { action: 'list', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp' }
 
 # Create new feature branch
-mcp__bitbucket__create_branch gohcl bitbucket-mcp feature/new-feature develop
+mcp__bitbucket__manage_branches { action: 'create', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp',
+  branchName: 'feature/new-feature', sourceBranch: 'develop' }
 
 # Create pull request
-mcp__bitbucket__create_pull_request gohcl bitbucket-mcp "Feature Title" feature/new-feature develop
+mcp__bitbucket__manage_pull_requests { action: 'create', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp',
+  title: 'Feature Title', sourceBranch: 'feature/new-feature', destinationBranch: 'develop' }
 
 # List open pull requests
-mcp__bitbucket__list_pull_requests gohcl bitbucket-mcp OPEN
+mcp__bitbucket__manage_pull_requests { action: 'list', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp',
+  state: 'OPEN' }
 
 # Get commit history
-mcp__bitbucket__list_commits gohcl bitbucket-mcp develop
+mcp__bitbucket__query_commits { action: 'list', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp',
+  branch: 'develop' }
 
 # Analyze commit changes
-mcp__bitbucket__get_commit_diff gohcl bitbucket-mcp <commit-hash>
+mcp__bitbucket__query_commits { action: 'get_diff', workspaceSlug: 'gohcl', repoSlug: 'bitbucket-mcp',
+  commitHash: '<commit-hash>' }
 ```
 
 ## Usage Examples
 
-### Workspace & Repository Operations
+### Workspace & Repository Operations (Action-Based)
 ```typescript
 // List all accessible workspaces
-await listWorkspaces();
+await manageWorkspaces({ action: 'list' });
 
 // Show repositories in gohcl workspace
-await listRepositories("gohcl");
+await manageRepositories({ action: 'list', workspaceSlug: 'gohcl' });
 
 // Create a new private repository
-await createRepository("gohcl", "my-project", "Project description", true);
+await manageRepositories({
+  action: 'create',
+  workspaceSlug: 'gohcl',
+  name: 'my-project',
+  description: 'Project description',
+  isPrivate: true
+});
 
 // Get repository details
-await getRepository("gohcl", "bitbucket-mcp");
+await manageRepositories({
+  action: 'get',
+  workspaceSlug: 'gohcl',
+  repoSlug: 'bitbucket-mcp'
+});
 ```
 
-### Branch Operations
+### Branch Operations (Action-Based)
 ```typescript
 // List all branches
-await listBranches("gohcl", "bitbucket-mcp");
+await manageBranches({
+  action: 'list',
+  workspaceSlug: 'gohcl',
+  repoSlug: 'bitbucket-mcp'
+});
 
 // Create feature branch from develop
-await createBranch("gohcl", "bitbucket-mcp", "feature/auth", "develop");
+await manageBranches({
+  action: 'create',
+  workspaceSlug: 'gohcl',
+  repoSlug: 'bitbucket-mcp',
+  branchName: 'feature/auth',
+  sourceBranch: 'develop'
+});
 
 // Get branching model configuration
-await getBranchingModel("gohcl", "bitbucket-mcp");
+await manageBranches({
+  action: 'get_model',
+  workspaceSlug: 'gohcl',
+  repoSlug: 'bitbucket-mcp'
+});
 
 // Check branch permissions
-await getBranchPermissions("gohcl", "bitbucket-mcp");
+await manageBranches({
+  action: 'get_permissions',
+  workspaceSlug: 'gohcl',
+  repoSlug: 'bitbucket-mcp'
+});
 ```
 
-### Pull Request Workflows
+### Pull Request Workflows (Action-Based)
 ```typescript
 // Create pull request
-await createPullRequest("gohcl", "bitbucket-mcp", "Add authentication", "feature/auth", "develop");
+await managePullRequests({
+  action: 'create',
+  workspaceSlug: 'gohcl',
+  repoSlug: 'bitbucket-mcp',
+  title: 'Add authentication',
+  sourceBranch: 'feature/auth',
+  destinationBranch: 'develop'
+});
 
 // List open pull requests
-await listPullRequests("gohcl", "bitbucket-mcp", "OPEN");
+await managePullRequests({
+  action: 'list',
+  workspaceSlug: 'gohcl',
+  repoSlug: 'bitbucket-mcp',
+  state: 'OPEN'
+});
 
 // Approve pull request
-await approvePullRequest("gohcl", "bitbucket-mcp", 15);
+await managePullRequests({
+  action: 'approve',
+  workspaceSlug: 'gohcl',
+  repoSlug: 'bitbucket-mcp',
+  pullRequestId: 15
+});
 
 // Add review comment
-await addComment("gohcl", "bitbucket-mcp", 15, "Looks good to me!");
+await managePullRequests({
+  action: 'add_comment',
+  workspaceSlug: 'gohcl',
+  repoSlug: 'bitbucket-mcp',
+  pullRequestId: 15,
+  content: 'Looks good to me!'
+});
 
 // Merge approved PR
-await mergePullRequest("gohcl", "bitbucket-mcp", 15);
+await managePullRequests({
+  action: 'merge',
+  workspaceSlug: 'gohcl',
+  repoSlug: 'bitbucket-mcp',
+  pullRequestId: 15
+});
 ```
 
-### Commit Analysis
+### Commit Analysis (Action-Based)
 ```typescript
 // List recent commits on develop
-await listCommits("gohcl", "bitbucket-mcp", "develop");
+await queryCommits({
+  action: 'list',
+  workspaceSlug: 'gohcl',
+  repoSlug: 'bitbucket-mcp',
+  branch: 'develop'
+});
 
 // Get specific commit details
-await getCommit("gohcl", "bitbucket-mcp", "abc123def456");
+await queryCommits({
+  action: 'get',
+  workspaceSlug: 'gohcl',
+  repoSlug: 'bitbucket-mcp',
+  commitHash: 'abc123def456'
+});
 
 // Generate commit diff
-await getCommitDiff("gohcl", "bitbucket-mcp", "abc123def456");
+await queryCommits({
+  action: 'get_diff',
+  workspaceSlug: 'gohcl',
+  repoSlug: 'bitbucket-mcp',
+  commitHash: 'abc123def456'
+});
 
 // Create Git patch
-await getCommitPatch("gohcl", "bitbucket-mcp", "abc123def456");
+await queryCommits({
+  action: 'get_patch',
+  workspaceSlug: 'gohcl',
+  repoSlug: 'bitbucket-mcp',
+  commitHash: 'abc123def456'
+});
 ```
 
 ## Bitbucket API Integration
@@ -397,11 +582,12 @@ For designing, implementing, or enhancing MCP servers that integrate with third-
 - Troubleshooting integration issues with Atlassian APIs
 
 ### Examples of Architect Usage
-- Adding new Bitbucket API features (file operations, issue tracking)
+- Adding new Bitbucket API features (file operations, pipeline tracking)
 - Implementing OAuth 2.0 improvements
-- Creating new tool modules
+- Creating new consolidated tool categories
 - Enhancing error handling and validation
 - Designing API client architecture
+- Consolidating tools using action-based routing
 
 ## Security Notes
 
@@ -416,10 +602,12 @@ For designing, implementing, or enhancing MCP servers that integrate with third-
 
 ## Recent Development Activity
 
-- **Latest Feature**: Capability-based tool filtering based on authentication method
+- **v2.1 Tool Consolidation**: Reduced 48 individual tools to 6 consolidated tools with action-based routing
+- **Latest Architecture**: Discriminated union types and action-routing pattern for type safety
+- **Simplified Interface**: Action-based consolidation improves discoverability and reduces complexity
+- **Previous Feature**: Capability-based tool filtering based on authentication method (v2.0)
 - **Recent Enhancement**: Migration from OAuth 2.0 to token-based authentication (v2.0)
-- **Latest Addition**: Issue tracking tools with comprehensive project management
-- **Current State**: All tool categories implemented with intelligent capability filtering
+- **Current State**: All tool categories consolidated with intelligent capability filtering
 - **Next Phase**: Publishing to npm with bin configuration for easy installation
 
 ## Future Enhancement Opportunities
@@ -440,6 +628,7 @@ Potential areas for expansion:
 - **Repository context**: This repo is `bitbucket-mcp` in the `gohcl` workspace, hosted on Bitbucket
 - **Target branch for PRs**: `develop` (unless hotfix to `master`)
 - **Follow Git Flow**: Use proper branch prefixes and workflow
+- **Use action-based tools**: All v2.1 tools require an `action` parameter
+- **App passwords replaced**: Use API tokens instead
 
-This server provides a comprehensive foundation for Bitbucket integration with token-based authentication, capability-based tool filtering, and full issue tracking support. It can be extended based on specific workflow requirements and is ready for npm distribution.
-- App passwords has been replaced by API tokens.
+This server provides a comprehensive foundation for Bitbucket integration with token-based authentication, capability-based tool filtering, consolidated action-based tools, and full issue tracking support. It can be extended based on specific workflow requirements and is ready for npm distribution.
