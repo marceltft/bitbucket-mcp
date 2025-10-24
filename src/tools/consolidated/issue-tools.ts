@@ -2,8 +2,10 @@
  * @fileoverview Consolidated issue management tool for v2.1.
  *
  * Replaces v2.0 tools: list_issues, get_issue, create_issue, update_issue, delete_issue,
- * search_issues, get_issue_changes, get_issue_watchers
- * Consolidates 8 tools into 1 with action-based routing.
+ * search_issues, get_issue_changes, get_issue_watchers, list_comments, get_comment,
+ * add_comment, update_comment, delete_comment, list_components, get_component,
+ * list_milestones, get_milestone, list_versions, get_version
+ * Consolidates 19 tools into 1 with action-based routing.
  */
 
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
@@ -22,14 +24,11 @@ import { validateWithSchemaOrThrow, validateRequired } from '../../utils/index.j
  * Provides unified issue operations with action-based routing.
  *
  * **Replaces v2.0 tools:**
- * - list_issues
- * - get_issue
- * - create_issue
- * - update_issue
- * - delete_issue
- * - search_issues
- * - get_issue_changes
- * - get_issue_watchers
+ * - list_issues, get_issue, create_issue, update_issue, delete_issue
+ * - search_issues, get_issue_changes, get_issue_watchers
+ * - list_comments, get_comment, add_comment, update_comment, delete_comment
+ * - list_components, get_component, list_milestones, get_milestone
+ * - list_versions, get_version
  *
  * **Actions:**
  * - `list`: List issues with optional filtering and sorting
@@ -40,6 +39,17 @@ import { validateWithSchemaOrThrow, validateRequired } from '../../utils/index.j
  * - `search`: Search issues by text query
  * - `get_changes`: Get issue change history
  * - `get_watchers`: Get users watching an issue
+ * - `list_comments`: List comments for an issue
+ * - `get_comment`: Get a specific comment
+ * - `add_comment`: Add a comment to an issue
+ * - `update_comment`: Update an existing comment
+ * - `delete_comment`: Delete a comment
+ * - `list_components`: List repository components
+ * - `get_component`: Get component details
+ * - `list_milestones`: List repository milestones
+ * - `get_milestone`: Get milestone details
+ * - `list_versions`: List repository versions
+ * - `get_version`: Get version details
  *
  * @example
  * ```typescript
@@ -77,15 +87,20 @@ export class ManageIssuesTool extends ConsolidatedBaseTool<IssueAction> {
       {
         name: 'manage_issues',
         description:
-          'Manage issues: list, get, create, update, delete, search, get history, or get watchers',
+          'Manage issues, comments, and metadata: list, get, create, update, delete, search, get history, watchers, comments, components, milestones, and versions',
         inputSchema: {
           type: 'object',
           properties: {
             action: {
               type: 'string',
-              enum: ['list', 'get', 'create', 'update', 'delete', 'search', 'get_changes', 'get_watchers'],
+              enum: [
+                'list', 'get', 'create', 'update', 'delete', 'search', 'get_changes', 'get_watchers',
+                'list_comments', 'get_comment', 'add_comment', 'update_comment', 'delete_comment',
+                'list_components', 'get_component', 'list_milestones', 'get_milestone',
+                'list_versions', 'get_version'
+              ],
               description:
-                'Action to perform: list, get, create, update, delete, search, get_changes, or get_watchers',
+                'Action to perform: issue operations (list, get, create, update, delete, search, get_changes, get_watchers), comment operations (list_comments, get_comment, add_comment, update_comment, delete_comment), or metadata operations (list_components, get_component, list_milestones, get_milestone, list_versions, get_version)',
             },
             workspaceSlug: {
               type: 'string',
@@ -98,11 +113,39 @@ export class ManageIssuesTool extends ConsolidatedBaseTool<IssueAction> {
             issueId: {
               type: 'number',
               description:
-                'Issue ID (required for get/update/delete/get_changes/get_watchers)',
+                'Issue ID (required for get/update/delete/get_changes/get_watchers/list_comments/add_comment)',
+            },
+            commentId: {
+              type: 'number',
+              description:
+                'Comment ID (required for get_comment/update_comment/delete_comment)',
+            },
+            componentId: {
+              type: 'number',
+              description:
+                'Component ID (required for get_component)',
+            },
+            milestoneId: {
+              type: 'number',
+              description:
+                'Milestone ID (required for get_milestone)',
+            },
+            versionId: {
+              type: 'number',
+              description:
+                'Version ID (required for get_version)',
             },
             state: {
               type: 'string',
-              description: 'Issue state filter (optional for list)',
+              description: 'Issue state filter (optional for list), milestone state filter (optional for list_milestones)',
+            },
+            released: {
+              type: 'boolean',
+              description: 'Version release status filter (optional for list_versions)',
+            },
+            limit: {
+              type: 'number',
+              description: 'Maximum number of results to return (optional for list_comments)',
             },
             priority: {
               type: 'string',
@@ -126,7 +169,7 @@ export class ManageIssuesTool extends ConsolidatedBaseTool<IssueAction> {
             },
             content: {
               type: 'string',
-              description: 'Issue description (optional)',
+              description: 'Issue description (optional for create/update), comment content (required for add_comment/update_comment)',
             },
             query: {
               type: 'string',
@@ -142,6 +185,7 @@ export class ManageIssuesTool extends ConsolidatedBaseTool<IssueAction> {
   getHandlers(): Map<string, ToolHandler> {
     const handlers = new Map<string, ToolHandler>();
 
+    // Issue operations
     handlers.set('list', this.handleListIssues.bind(this));
     handlers.set('get', this.handleGetIssue.bind(this));
     handlers.set('create', this.handleCreateIssue.bind(this));
@@ -150,6 +194,21 @@ export class ManageIssuesTool extends ConsolidatedBaseTool<IssueAction> {
     handlers.set('search', this.handleSearchIssues.bind(this));
     handlers.set('get_changes', this.handleGetIssueChanges.bind(this));
     handlers.set('get_watchers', this.handleGetIssueWatchers.bind(this));
+
+    // Comment operations
+    handlers.set('list_comments', this.handleListComments.bind(this));
+    handlers.set('get_comment', this.handleGetComment.bind(this));
+    handlers.set('add_comment', this.handleAddComment.bind(this));
+    handlers.set('update_comment', this.handleUpdateComment.bind(this));
+    handlers.set('delete_comment', this.handleDeleteComment.bind(this));
+
+    // Metadata operations
+    handlers.set('list_components', this.handleListComponents.bind(this));
+    handlers.set('get_component', this.handleGetComponent.bind(this));
+    handlers.set('list_milestones', this.handleListMilestones.bind(this));
+    handlers.set('get_milestone', this.handleGetMilestone.bind(this));
+    handlers.set('list_versions', this.handleListVersions.bind(this));
+    handlers.set('get_version', this.handleGetVersion.bind(this));
 
     return handlers;
   }
@@ -169,6 +228,9 @@ export class ManageIssuesTool extends ConsolidatedBaseTool<IssueAction> {
 
     switch (action) {
       case 'list':
+      case 'list_components':
+      case 'list_milestones':
+      case 'list_versions':
         // Only requires workspace and repo
         break;
       case 'get':
@@ -176,7 +238,23 @@ export class ManageIssuesTool extends ConsolidatedBaseTool<IssueAction> {
       case 'delete':
       case 'get_changes':
       case 'get_watchers':
+      case 'list_comments':
+      case 'add_comment':
         validateRequired(args, ['issueId'], `manage_issues.${action}`);
+        break;
+      case 'get_comment':
+      case 'update_comment':
+      case 'delete_comment':
+        validateRequired(args, ['issueId', 'commentId'], `manage_issues.${action}`);
+        break;
+      case 'get_component':
+        validateRequired(args, ['componentId'], `manage_issues.${action}`);
+        break;
+      case 'get_milestone':
+        validateRequired(args, ['milestoneId'], `manage_issues.${action}`);
+        break;
+      case 'get_version':
+        validateRequired(args, ['versionId'], `manage_issues.${action}`);
         break;
       case 'create':
         validateRequired(args, ['title'], `manage_issues.${action}`);
@@ -557,6 +635,447 @@ export class ManageIssuesTool extends ConsolidatedBaseTool<IssueAction> {
       {
         toolName: 'manage_issues',
         operationName: 'get_issue_watchers',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for listing comments for an issue.
+   *
+   * @param args - Tool arguments (must include issueId)
+   * @returns List of comments
+   */
+  private async handleListComments(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManageIssuesArgsSchema,
+          args,
+          'manage_issues.list_comments'
+        );
+
+        const typedArgs = args as Record<string, string | number | undefined>;
+
+        // Build query parameters
+        const params: Record<string, string | number> = {};
+        if (typedArgs.limit) {
+          params.limit = typedArgs.limit as number;
+        }
+
+        // Fetch comments
+        const result = await this.client.getIssueComments(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.issueId as number,
+          params
+        );
+
+        const comments = result && result.values ? result.values : (Array.isArray(result) ? result : []);
+
+        return {
+          comments,
+          count: Array.isArray(comments) ? comments.length : 0,
+          page: (result && result.page) || 1,
+          pageLen: (result && result.pagelen) || (Array.isArray(comments) ? comments.length : 0),
+          nextUrl: result && result.next,
+        };
+      },
+      {
+        toolName: 'manage_issues',
+        operationName: 'list_comments',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for getting a specific comment.
+   *
+   * @param args - Tool arguments (must include issueId and commentId)
+   * @returns Comment details
+   */
+  private async handleGetComment(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManageIssuesArgsSchema,
+          args,
+          'manage_issues.get_comment'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Fetch comment
+        const comment = await this.client.getIssueComment(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.issueId as number,
+          typedArgs.commentId as number
+        );
+
+        return comment;
+      },
+      {
+        toolName: 'manage_issues',
+        operationName: 'get_comment',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for adding a comment to an issue.
+   *
+   * @param args - Tool arguments (must include issueId and content)
+   * @returns Created comment
+   */
+  private async handleAddComment(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManageIssuesArgsSchema,
+          args,
+          'manage_issues.add_comment'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Validate content is provided
+        validateRequired(args, ['content'], 'manage_issues.add_comment');
+
+        // Add comment
+        const comment = await this.client.addIssueComment(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.issueId as number,
+          typedArgs.content as string
+        );
+
+        return comment;
+      },
+      {
+        toolName: 'manage_issues',
+        operationName: 'add_comment',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for updating a comment.
+   *
+   * @param args - Tool arguments (must include issueId, commentId, and content)
+   * @returns Updated comment
+   */
+  private async handleUpdateComment(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManageIssuesArgsSchema,
+          args,
+          'manage_issues.update_comment'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Validate content is provided
+        validateRequired(args, ['content'], 'manage_issues.update_comment');
+
+        // Update comment
+        const comment = await this.client.updateIssueComment(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.issueId as number,
+          typedArgs.commentId as number,
+          typedArgs.content as string
+        );
+
+        return comment;
+      },
+      {
+        toolName: 'manage_issues',
+        operationName: 'update_comment',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for deleting a comment.
+   *
+   * @param args - Tool arguments (must include issueId and commentId)
+   * @returns Deletion confirmation
+   */
+  private async handleDeleteComment(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManageIssuesArgsSchema,
+          args,
+          'manage_issues.delete_comment'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Delete comment
+        await this.client.deleteIssueComment(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.issueId as number,
+          typedArgs.commentId as number
+        );
+
+        return {
+          status: 'deleted',
+          commentId: typedArgs.commentId,
+          message: `Comment ${typedArgs.commentId} deleted successfully`,
+        };
+      },
+      {
+        toolName: 'manage_issues',
+        operationName: 'delete_comment',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for listing repository components.
+   *
+   * @param args - Tool arguments (workspace and repo)
+   * @returns List of components
+   */
+  private async handleListComponents(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManageIssuesArgsSchema,
+          args,
+          'manage_issues.list_components'
+        );
+
+        const typedArgs = args as Record<string, string>;
+
+        // Fetch components
+        const result = await this.client.getComponents(
+          typedArgs.workspaceSlug,
+          typedArgs.repoSlug
+        );
+
+        const components = result && result.values ? result.values : (Array.isArray(result) ? result : []);
+
+        return {
+          components,
+          count: Array.isArray(components) ? components.length : 0,
+        };
+      },
+      {
+        toolName: 'manage_issues',
+        operationName: 'list_components',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for getting a specific component.
+   *
+   * @param args - Tool arguments (must include componentId)
+   * @returns Component details
+   */
+  private async handleGetComponent(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManageIssuesArgsSchema,
+          args,
+          'manage_issues.get_component'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Fetch component
+        const component = await this.client.getComponent(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.componentId as number
+        );
+
+        return component;
+      },
+      {
+        toolName: 'manage_issues',
+        operationName: 'get_component',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for listing repository milestones.
+   *
+   * @param args - Tool arguments (workspace and repo, optional state filter)
+   * @returns List of milestones
+   */
+  private async handleListMilestones(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManageIssuesArgsSchema,
+          args,
+          'manage_issues.list_milestones'
+        );
+
+        const typedArgs = args as Record<string, string | undefined>;
+
+        // Build query parameters
+        const params: Record<string, string> = {};
+        if (typedArgs.state) {
+          params.state = typedArgs.state;
+        }
+
+        // Fetch milestones
+        const result = await this.client.getMilestones(
+          typedArgs.workspaceSlug || '',
+          typedArgs.repoSlug || '',
+          params
+        );
+
+        const milestones = result && result.values ? result.values : (Array.isArray(result) ? result : []);
+
+        return {
+          milestones,
+          count: Array.isArray(milestones) ? milestones.length : 0,
+        };
+      },
+      {
+        toolName: 'manage_issues',
+        operationName: 'list_milestones',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for getting a specific milestone.
+   *
+   * @param args - Tool arguments (must include milestoneId)
+   * @returns Milestone details
+   */
+  private async handleGetMilestone(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManageIssuesArgsSchema,
+          args,
+          'manage_issues.get_milestone'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Fetch milestone
+        const milestone = await this.client.getMilestone(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.milestoneId as number
+        );
+
+        return milestone;
+      },
+      {
+        toolName: 'manage_issues',
+        operationName: 'get_milestone',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for listing repository versions.
+   *
+   * @param args - Tool arguments (workspace and repo, optional released filter)
+   * @returns List of versions
+   */
+  private async handleListVersions(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManageIssuesArgsSchema,
+          args,
+          'manage_issues.list_versions'
+        );
+
+        const typedArgs = args as Record<string, string | boolean | undefined>;
+
+        // Build query parameters
+        const params: Record<string, string | boolean> = {};
+        if (typedArgs.released !== undefined) {
+          params.released = typedArgs.released as boolean;
+        }
+
+        // Fetch versions
+        const result = await this.client.getVersions(
+          typedArgs.workspaceSlug as string || '',
+          typedArgs.repoSlug as string || '',
+          params
+        );
+
+        const versions = result && result.values ? result.values : (Array.isArray(result) ? result : []);
+
+        return {
+          versions,
+          count: Array.isArray(versions) ? versions.length : 0,
+        };
+      },
+      {
+        toolName: 'manage_issues',
+        operationName: 'list_versions',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for getting a specific version.
+   *
+   * @param args - Tool arguments (must include versionId)
+   * @returns Version details
+   */
+  private async handleGetVersion(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManageIssuesArgsSchema,
+          args,
+          'manage_issues.get_version'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Fetch version
+        const version = await this.client.getVersion(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.versionId as number
+        );
+
+        return version;
+      },
+      {
+        toolName: 'manage_issues',
+        operationName: 'get_version',
         args,
       }
     );

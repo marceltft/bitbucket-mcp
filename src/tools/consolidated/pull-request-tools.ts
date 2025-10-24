@@ -87,9 +87,9 @@ export class ManagePullRequestsTool extends ConsolidatedBaseTool<PullRequestActi
           properties: {
             action: {
               type: 'string',
-              enum: ['list', 'get', 'create', 'approve', 'unapprove', 'merge', 'decline'],
+              enum: ['list', 'get', 'create', 'approve', 'unapprove', 'merge', 'decline', 'list_comments', 'add_comment'],
               description:
-                'Action to perform: list, get, create, approve, unapprove, merge, or decline',
+                'Action to perform: list, get, create, approve, unapprove, merge, decline, list_comments, or add_comment',
             },
             workspaceSlug: {
               type: 'string',
@@ -128,6 +128,10 @@ export class ManagePullRequestsTool extends ConsolidatedBaseTool<PullRequestActi
               type: 'boolean',
               description: 'Auto-close source branch on merge (optional for create)',
             },
+            content: {
+              type: 'string',
+              description: 'Comment content (required for add_comment)',
+            },
           },
           required: ['action', 'workspaceSlug', 'repoSlug'],
         },
@@ -145,6 +149,8 @@ export class ManagePullRequestsTool extends ConsolidatedBaseTool<PullRequestActi
     handlers.set('unapprove', this.handleUnapprovePullRequest.bind(this));
     handlers.set('merge', this.handleMergePullRequest.bind(this));
     handlers.set('decline', this.handleDeclinePullRequest.bind(this));
+    handlers.set('list_comments', this.handleListPRComments.bind(this));
+    handlers.set('add_comment', this.handleAddPRComment.bind(this));
 
     return handlers;
   }
@@ -164,7 +170,11 @@ export class ManagePullRequestsTool extends ConsolidatedBaseTool<PullRequestActi
 
     switch (action) {
       case 'list':
-        // Only requires workspace and repo
+      case 'list_comments':
+        // Only requires workspace and repo (and pullRequestId for list_comments)
+        if (action === 'list_comments') {
+          validateRequired(args, ['pullRequestId'], `manage_pull_requests.${action}`);
+        }
         break;
       case 'get':
       case 'approve':
@@ -175,6 +185,9 @@ export class ManagePullRequestsTool extends ConsolidatedBaseTool<PullRequestActi
         break;
       case 'create':
         validateRequired(args, ['title', 'sourceBranch'], `manage_pull_requests.${action}`);
+        break;
+      case 'add_comment':
+        validateRequired(args, ['pullRequestId', 'content'], `manage_pull_requests.${action}`);
         break;
     }
   }
@@ -475,6 +488,83 @@ export class ManagePullRequestsTool extends ConsolidatedBaseTool<PullRequestActi
       {
         toolName: 'manage_pull_requests',
         operationName: 'decline_pull_request',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for listing comments on a pull request.
+   *
+   * @param args - Tool arguments (must include pullRequestId)
+   * @returns List of comments on the PR
+   */
+  private async handleListPRComments(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManagePullRequestsArgsSchema,
+          args,
+          'manage_pull_requests.list_comments'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Fetch PR comments
+        const result = await this.client.getComments(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.pullRequestId as number
+        );
+
+        return {
+          comments: result.values || [],
+          count: (result.values || []).length,
+          page: result.page || 1,
+          pageLen: result.pagelen || (result.values || []).length,
+          nextUrl: result.next,
+        };
+      },
+      {
+        toolName: 'manage_pull_requests',
+        operationName: 'list_pr_comments',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for adding a comment to a pull request.
+   *
+   * @param args - Tool arguments (must include pullRequestId and content)
+   * @returns Created comment information
+   */
+  private async handleAddPRComment(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManagePullRequestsArgsSchema,
+          args,
+          'manage_pull_requests.add_comment'
+        );
+
+        const typedArgs = args as Record<string, string | number>;
+
+        // Add comment
+        const comment = await this.client.addComment(
+          typedArgs.workspaceSlug as string,
+          typedArgs.repoSlug as string,
+          typedArgs.pullRequestId as number,
+          typedArgs.content as string
+        );
+
+        return comment;
+      },
+      {
+        toolName: 'manage_pull_requests',
+        operationName: 'add_pr_comment',
         args,
       }
     );

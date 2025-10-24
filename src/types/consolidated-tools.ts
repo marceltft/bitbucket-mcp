@@ -155,8 +155,8 @@ export const ManageRepositoriesArgsSchema = z.discriminatedUnion('action', [
 // 3. BRANCH MANAGEMENT (manage_branches)
 // =============================================================================
 
-/** Valid actions for branch management tool */
-export type BranchAction = 'list' | 'get' | 'create' | 'delete';
+/** Valid actions for branch management tool (includes branch config operations) */
+export type BranchAction = 'list' | 'get' | 'create' | 'delete' | 'get_model' | 'get_permissions' | 'get_reviewers';
 
 /** Base arguments for branch operations */
 interface BaseBranchArgs {
@@ -189,12 +189,30 @@ interface DeleteBranchArgs extends BaseBranchArgs {
   branchName: string;
 }
 
+/** Get branching model configuration */
+interface GetBranchingModelArgs extends BaseBranchArgs {
+  action: 'get_model';
+}
+
+/** Get branch protection rules */
+interface GetBranchPermissionsArgs extends BaseBranchArgs {
+  action: 'get_permissions';
+}
+
+/** Get automatic reviewer assignments */
+interface GetDefaultReviewersArgs extends BaseBranchArgs {
+  action: 'get_reviewers';
+}
+
 /** Union type for all branch action arguments */
 export type ManageBranchesArgs =
   | ListBranchesArgs
   | GetBranchArgs
   | CreateBranchArgs
-  | DeleteBranchArgs;
+  | DeleteBranchArgs
+  | GetBranchingModelArgs
+  | GetBranchPermissionsArgs
+  | GetDefaultReviewersArgs;
 
 /** Zod schema for branch management arguments */
 export const ManageBranchesArgsSchema = z.discriminatedUnion('action', [
@@ -222,45 +240,6 @@ export const ManageBranchesArgsSchema = z.discriminatedUnion('action', [
     repoSlug: z.string().min(1),
     branchName: z.string().min(1),
   }),
-]);
-
-// =============================================================================
-// 4. BRANCH CONFIGURATION (get_branch_config)
-// =============================================================================
-
-/** Valid actions for branch configuration tool (read-only) */
-export type BranchConfigAction = 'get_model' | 'get_permissions' | 'get_reviewers';
-
-/** Base arguments for branch config operations */
-interface BaseBranchConfigArgs {
-  action: BranchConfigAction;
-  workspaceSlug: string;
-  repoSlug: string;
-}
-
-/** Get branching model configuration */
-interface GetBranchingModelArgs extends BaseBranchConfigArgs {
-  action: 'get_model';
-}
-
-/** Get branch protection rules */
-interface GetBranchPermissionsArgs extends BaseBranchConfigArgs {
-  action: 'get_permissions';
-}
-
-/** Get automatic reviewer assignments */
-interface GetDefaultReviewersArgs extends BaseBranchConfigArgs {
-  action: 'get_reviewers';
-}
-
-/** Union type for all branch config action arguments */
-export type GetBranchConfigArgs =
-  | GetBranchingModelArgs
-  | GetBranchPermissionsArgs
-  | GetDefaultReviewersArgs;
-
-/** Zod schema for branch configuration arguments */
-export const GetBranchConfigArgsSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('get_model'),
     workspaceSlug: z.string().min(1),
@@ -279,7 +258,7 @@ export const GetBranchConfigArgsSchema = z.discriminatedUnion('action', [
 ]);
 
 // =============================================================================
-// 5. COMMIT MANAGEMENT (query_commits)
+// 4. COMMIT MANAGEMENT (query_commits)
 // =============================================================================
 
 /** Valid actions for commit management tool */
@@ -363,8 +342,8 @@ export const QueryCommitsArgsSchema = z.discriminatedUnion('action', [
 // 6. PULL REQUEST MANAGEMENT (manage_pull_requests)
 // =============================================================================
 
-/** Valid actions for pull request management tool */
-export type PullRequestAction = 'list' | 'get' | 'create' | 'approve' | 'unapprove' | 'merge' | 'decline';
+/** Valid actions for pull request management tool (includes PR comments) */
+export type PullRequestAction = 'list' | 'get' | 'create' | 'approve' | 'unapprove' | 'merge' | 'decline' | 'list_comments' | 'add_comment';
 
 /** Base arguments for pull request operations */
 interface BasePullRequestArgs {
@@ -419,6 +398,17 @@ interface DeclinePullRequestArgs extends BasePullRequestArgs {
   pullRequestId: number;
 }
 
+/** List comments on a PR */
+interface ListPRCommentsArgs extends BasePullRequestArgs {
+  action: 'list_comments';
+}
+
+/** Add comment to a PR */
+interface AddPRCommentArgs extends BasePullRequestArgs {
+  action: 'add_comment';
+  content: string;
+}
+
 /** Union type for all PR action arguments */
 export type ManagePullRequestsArgs =
   | ListPullRequestsArgs
@@ -427,7 +417,9 @@ export type ManagePullRequestsArgs =
   | ApprovePullRequestArgs
   | UnapprovePullRequestArgs
   | MergePullRequestArgs
-  | DeclinePullRequestArgs;
+  | DeclinePullRequestArgs
+  | ListPRCommentsArgs
+  | AddPRCommentArgs;
 
 /** Zod schema for pull request management arguments */
 export const ManagePullRequestsArgsSchema = z.discriminatedUnion('action', [
@@ -477,47 +469,14 @@ export const ManagePullRequestsArgsSchema = z.discriminatedUnion('action', [
     repoSlug: z.string().min(1),
     pullRequestId: z.number().positive(),
   }),
-]);
-
-// =============================================================================
-// 7. PR COMMENTS (manage_pr_comments)
-// =============================================================================
-
-/** Valid actions for PR comment management tool */
-export type PRCommentAction = 'list' | 'add';
-
-/** Base arguments for PR comment operations */
-interface BasePRCommentArgs {
-  action: PRCommentAction;
-  workspaceSlug: string;
-  repoSlug: string;
-  pullRequestId: number;
-}
-
-/** List comments on a PR */
-interface ListPRCommentsArgs extends BasePRCommentArgs {
-  action: 'list';
-}
-
-/** Add comment to a PR */
-interface AddPRCommentArgs extends BasePRCommentArgs {
-  action: 'add';
-  content: string;
-}
-
-/** Union type for all PR comment action arguments */
-export type ManagePRCommentsArgs = ListPRCommentsArgs | AddPRCommentArgs;
-
-/** Zod schema for PR comment management arguments */
-export const ManagePRCommentsArgsSchema = z.discriminatedUnion('action', [
   z.object({
-    action: z.literal('list'),
+    action: z.literal('list_comments'),
     workspaceSlug: z.string().min(1),
     repoSlug: z.string().min(1),
     pullRequestId: z.number().positive(),
   }),
   z.object({
-    action: z.literal('add'),
+    action: z.literal('add_comment'),
     workspaceSlug: z.string().min(1),
     repoSlug: z.string().min(1),
     pullRequestId: z.number().positive(),
@@ -526,11 +485,11 @@ export const ManagePRCommentsArgsSchema = z.discriminatedUnion('action', [
 ]);
 
 // =============================================================================
-// 8. ISSUE MANAGEMENT (manage_issues)
+// 7. ISSUE MANAGEMENT (manage_issues)
 // =============================================================================
 
-/** Valid actions for issue management tool */
-export type IssueAction = 'list' | 'get' | 'create' | 'update' | 'delete' | 'search' | 'get_changes' | 'get_watchers';
+/** Valid actions for issue management tool (includes issue comments and metadata) */
+export type IssueAction = 'list' | 'get' | 'create' | 'update' | 'delete' | 'search' | 'get_changes' | 'get_watchers' | 'list_comments' | 'get_comment' | 'add_comment' | 'update_comment' | 'delete_comment' | 'list_components' | 'get_component' | 'list_milestones' | 'get_milestone' | 'list_versions' | 'get_version';
 
 /** Base arguments for issue operations */
 interface BaseIssueArgs {
@@ -615,6 +574,77 @@ interface GetIssueWatchersArgs extends BaseIssueArgs {
   issueId: number;
 }
 
+/** List comments on an issue */
+interface ListIssueCommentsArgs extends BaseIssueArgs {
+  action: 'list_comments';
+  issueId: number;
+  limit?: number;
+}
+
+/** Get a specific comment */
+interface GetIssueCommentArgs extends BaseIssueArgs {
+  action: 'get_comment';
+  issueId: number;
+  commentId: number;
+}
+
+/** Add comment to an issue */
+interface AddIssueCommentArgs extends BaseIssueArgs {
+  action: 'add_comment';
+  issueId: number;
+  content: string;
+}
+
+/** Update an issue comment */
+interface UpdateIssueCommentArgs extends BaseIssueArgs {
+  action: 'update_comment';
+  issueId: number;
+  commentId: number;
+  content: string;
+}
+
+/** Delete an issue comment */
+interface DeleteIssueCommentArgs extends BaseIssueArgs {
+  action: 'delete_comment';
+  issueId: number;
+  commentId: number;
+}
+
+/** List all components */
+interface ListComponentsArgs extends BaseIssueArgs {
+  action: 'list_components';
+}
+
+/** Get component details */
+interface GetComponentArgs extends BaseIssueArgs {
+  action: 'get_component';
+  componentId: number;
+}
+
+/** List all milestones */
+interface ListMilestonesArgs extends BaseIssueArgs {
+  action: 'list_milestones';
+  state?: 'open' | 'closed';
+}
+
+/** Get milestone details */
+interface GetMilestoneArgs extends BaseIssueArgs {
+  action: 'get_milestone';
+  milestoneId: number;
+}
+
+/** List all versions */
+interface ListVersionsArgs extends BaseIssueArgs {
+  action: 'list_versions';
+  released?: boolean;
+}
+
+/** Get version details */
+interface GetVersionArgs extends BaseIssueArgs {
+  action: 'get_version';
+  versionId: number;
+}
+
 /** Union type for all issue action arguments */
 export type ManageIssuesArgs =
   | ListIssuesArgs
@@ -624,7 +654,18 @@ export type ManageIssuesArgs =
   | DeleteIssueArgs
   | SearchIssuesArgs
   | GetIssueChangesArgs
-  | GetIssueWatchersArgs;
+  | GetIssueWatchersArgs
+  | ListIssueCommentsArgs
+  | GetIssueCommentArgs
+  | AddIssueCommentArgs
+  | UpdateIssueCommentArgs
+  | DeleteIssueCommentArgs
+  | ListComponentsArgs
+  | GetComponentArgs
+  | ListMilestonesArgs
+  | GetMilestoneArgs
+  | ListVersionsArgs
+  | GetVersionArgs;
 
 /** Zod schema for issue management arguments */
 export const ManageIssuesArgsSchema = z.discriminatedUnion('action', [
@@ -704,87 +745,29 @@ export const ManageIssuesArgsSchema = z.discriminatedUnion('action', [
     repoSlug: z.string().min(1),
     issueId: z.number().positive(),
   }),
-]);
-
-// =============================================================================
-// 9. ISSUE COMMENTS (manage_issue_comments)
-// =============================================================================
-
-/** Valid actions for issue comment management tool */
-export type IssueCommentAction = 'list' | 'get' | 'add' | 'update' | 'delete';
-
-/** Base arguments for issue comment operations */
-interface BaseIssueCommentArgs {
-  action: IssueCommentAction;
-  workspaceSlug: string;
-  repoSlug: string;
-  issueId: number;
-}
-
-/** List comments on an issue */
-interface ListIssueCommentsArgs extends BaseIssueCommentArgs {
-  action: 'list';
-  limit?: number;
-}
-
-/** Get a specific comment */
-interface GetIssueCommentArgs extends BaseIssueCommentArgs {
-  action: 'get';
-  commentId: number;
-}
-
-/** Add comment to an issue */
-interface AddIssueCommentArgs extends BaseIssueCommentArgs {
-  action: 'add';
-  content: string;
-}
-
-/** Update an issue comment */
-interface UpdateIssueCommentArgs extends BaseIssueCommentArgs {
-  action: 'update';
-  commentId: number;
-  content: string;
-}
-
-/** Delete an issue comment */
-interface DeleteIssueCommentArgs extends BaseIssueCommentArgs {
-  action: 'delete';
-  commentId: number;
-}
-
-/** Union type for all issue comment action arguments */
-export type ManageIssueCommentsArgs =
-  | ListIssueCommentsArgs
-  | GetIssueCommentArgs
-  | AddIssueCommentArgs
-  | UpdateIssueCommentArgs
-  | DeleteIssueCommentArgs;
-
-/** Zod schema for issue comment management arguments */
-export const ManageIssueCommentsArgsSchema = z.discriminatedUnion('action', [
   z.object({
-    action: z.literal('list'),
+    action: z.literal('list_comments'),
     workspaceSlug: z.string().min(1),
     repoSlug: z.string().min(1),
     issueId: z.number().positive(),
     limit: z.number().optional(),
   }),
   z.object({
-    action: z.literal('get'),
+    action: z.literal('get_comment'),
     workspaceSlug: z.string().min(1),
     repoSlug: z.string().min(1),
     issueId: z.number().positive(),
     commentId: z.number().positive(),
   }),
   z.object({
-    action: z.literal('add'),
+    action: z.literal('add_comment'),
     workspaceSlug: z.string().min(1),
     repoSlug: z.string().min(1),
     issueId: z.number().positive(),
     content: z.string().min(1),
   }),
   z.object({
-    action: z.literal('update'),
+    action: z.literal('update_comment'),
     workspaceSlug: z.string().min(1),
     repoSlug: z.string().min(1),
     issueId: z.number().positive(),
@@ -792,74 +775,12 @@ export const ManageIssueCommentsArgsSchema = z.discriminatedUnion('action', [
     content: z.string().min(1),
   }),
   z.object({
-    action: z.literal('delete'),
+    action: z.literal('delete_comment'),
     workspaceSlug: z.string().min(1),
     repoSlug: z.string().min(1),
     issueId: z.number().positive(),
     commentId: z.number().positive(),
   }),
-]);
-
-// =============================================================================
-// 10. ISSUE METADATA (get_issue_metadata)
-// =============================================================================
-
-/** Valid actions for issue metadata tool (read-only) */
-export type IssueMetadataAction = 'list_components' | 'get_component' | 'list_milestones' | 'get_milestone' | 'list_versions' | 'get_version';
-
-/** Base arguments for issue metadata operations */
-interface BaseIssueMetadataArgs {
-  action: IssueMetadataAction;
-  workspaceSlug: string;
-  repoSlug: string;
-}
-
-/** List all components */
-interface ListComponentsArgs extends BaseIssueMetadataArgs {
-  action: 'list_components';
-}
-
-/** Get component details */
-interface GetComponentArgs extends BaseIssueMetadataArgs {
-  action: 'get_component';
-  componentId: number;
-}
-
-/** List all milestones */
-interface ListMilestonesArgs extends BaseIssueMetadataArgs {
-  action: 'list_milestones';
-  state?: 'open' | 'closed';
-}
-
-/** Get milestone details */
-interface GetMilestoneArgs extends BaseIssueMetadataArgs {
-  action: 'get_milestone';
-  milestoneId: number;
-}
-
-/** List all versions */
-interface ListVersionsArgs extends BaseIssueMetadataArgs {
-  action: 'list_versions';
-  released?: boolean;
-}
-
-/** Get version details */
-interface GetVersionArgs extends BaseIssueMetadataArgs {
-  action: 'get_version';
-  versionId: number;
-}
-
-/** Union type for all issue metadata action arguments */
-export type GetIssueMetadataArgs =
-  | ListComponentsArgs
-  | GetComponentArgs
-  | ListMilestonesArgs
-  | GetMilestoneArgs
-  | ListVersionsArgs
-  | GetVersionArgs;
-
-/** Zod schema for issue metadata arguments */
-export const GetIssueMetadataArgsSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('list_components'),
     workspaceSlug: z.string().min(1),
@@ -898,7 +819,7 @@ export const GetIssueMetadataArgsSchema = z.discriminatedUnion('action', [
 ]);
 
 // =============================================================================
-// 11-12. ADDITIONAL TOOLS (to be defined based on design document)
+// 8. ADDITIONAL TOOLS (to be defined based on design document)
 // =============================================================================
 // These placeholder exports allow tools 11-12 to be added without breaking imports
 // They will be implemented when the consolidated tool design specifies them

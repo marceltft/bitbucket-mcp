@@ -71,8 +71,8 @@ export class ManageBranchesTool extends ConsolidatedBaseTool<BranchAction> {
           properties: {
             action: {
               type: 'string',
-              enum: ['list', 'get', 'create', 'delete'],
-              description: 'Action to perform: list, get, create, or delete branches',
+              enum: ['list', 'get', 'create', 'delete', 'get_model', 'get_permissions', 'get_reviewers'],
+              description: 'Action to perform: list, get, create, delete branches or get branch config',
             },
             workspaceSlug: {
               type: 'string',
@@ -104,6 +104,9 @@ export class ManageBranchesTool extends ConsolidatedBaseTool<BranchAction> {
     handlers.set('get', this.handleGetBranch.bind(this));
     handlers.set('create', this.handleCreateBranch.bind(this));
     handlers.set('delete', this.handleDeleteBranch.bind(this));
+    handlers.set('get_model', this.handleGetBranchingModel.bind(this));
+    handlers.set('get_permissions', this.handleGetBranchPermissions.bind(this));
+    handlers.set('get_reviewers', this.handleGetDefaultReviewers.bind(this));
 
     return handlers;
   }
@@ -123,6 +126,9 @@ export class ManageBranchesTool extends ConsolidatedBaseTool<BranchAction> {
 
     switch (action) {
       case 'list':
+      case 'get_model':
+      case 'get_permissions':
+      case 'get_reviewers':
         // Only requires workspace and repo
         break;
       case 'get':
@@ -287,6 +293,108 @@ export class ManageBranchesTool extends ConsolidatedBaseTool<BranchAction> {
       {
         toolName: 'manage_branches',
         operationName: 'delete_branch',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for getting the branching model configuration.
+   *
+   * @param args - Tool arguments (workspace, repo)
+   * @returns Branching model configuration
+   */
+  private async handleGetBranchingModel(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManageBranchesArgsSchema,
+          args,
+          'manage_branches.get_model'
+        );
+
+        const typedArgs = args as Record<string, string>;
+
+        // Get branching model
+        const result = await this.client.getBranchingModel(
+          typedArgs.workspaceSlug,
+          typedArgs.repoSlug
+        );
+
+        return result || { message: 'No branching model configured' };
+      },
+      {
+        toolName: 'manage_branches',
+        operationName: 'get_branching_model',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for getting branch protection rules.
+   *
+   * @param args - Tool arguments (workspace, repo)
+   * @returns Branch protection configuration
+   */
+  private async handleGetBranchPermissions(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManageBranchesArgsSchema,
+          args,
+          'manage_branches.get_permissions'
+        );
+
+        const typedArgs = args as Record<string, string>;
+
+        // Get branch permissions
+        const result = await this.client.getBranchPermissions(
+          typedArgs.workspaceSlug,
+          typedArgs.repoSlug
+        );
+
+        return result || { values: [], message: 'No branch permissions configured' };
+      },
+      {
+        toolName: 'manage_branches',
+        operationName: 'get_branch_permissions',
+        args,
+      }
+    );
+  }
+
+  /**
+   * Handler for getting automatic reviewer assignments.
+   *
+   * @param args - Tool arguments (workspace, repo)
+   * @returns Default reviewer configuration
+   */
+  private async handleGetDefaultReviewers(args: Record<string, unknown>): Promise<ToolResponse> {
+    return this.createToolResponse(
+      async () => {
+        // Validate arguments
+        validateWithSchemaOrThrow(
+          ManageBranchesArgsSchema,
+          args,
+          'manage_branches.get_reviewers'
+        );
+
+        const typedArgs = args as Record<string, string>;
+
+        // Get default reviewers
+        const result = await this.client.getDefaultReviewers(
+          typedArgs.workspaceSlug,
+          typedArgs.repoSlug
+        );
+
+        return result || { values: [], message: 'No default reviewers configured' };
+      },
+      {
+        toolName: 'manage_branches',
+        operationName: 'get_default_reviewers',
         args,
       }
     );

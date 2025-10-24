@@ -462,25 +462,6 @@ export { ManageWorkspacesTool } from './consolidated/workspace-tools.js';
 export { QueryCommitsTool } from './consolidated/commit-tools.js';
 
 /**
- * Consolidated branch configuration tool (v2.1).
- *
- * Combines get_branching_model, get_branch_permissions, and get_default_reviewers
- * into a single get_branch_config tool with action-based routing. Provides
- * read-only access to branch configuration settings.
- *
- * **Replaces v2.0 tools:**
- * - get_branching_model
- * - get_branch_permissions
- * - get_default_reviewers
- *
- * **Actions (all read-only):**
- * - `get_model`: Get branching model configuration
- * - `get_permissions`: Get branch protection rules
- * - `get_reviewers`: Get automatic reviewer assignments
- */
-export { GetBranchConfigTool } from './consolidated/branch-config-tools.js';
-
-/**
  * Consolidated repository management tool (v2.1).
  *
  * Combines list_repositories, get_repository, create_repository, update_repository,
@@ -506,46 +487,37 @@ export { ManageRepositoriesTool } from './consolidated/repository-tools.js';
 /**
  * Consolidated branch management tool (v2.1).
  *
- * Combines list_branches, get_branch, create_branch, and delete_branch
- * into a single manage_branches tool with action-based routing. Provides
- * complete branch lifecycle management.
+ * Combines list_branches, get_branch, create_branch, delete_branch, get_branching_model,
+ * get_branch_permissions, and get_default_reviewers into a single manage_branches tool
+ * with action-based routing. Provides complete branch lifecycle management and configuration.
  *
  * **Replaces v2.0 tools:**
  * - list_branches
  * - get_branch
  * - create_branch
  * - delete_branch
+ * - get_branching_model
+ * - get_branch_permissions
+ * - get_default_reviewers
  *
  * **Actions:**
  * - `list`: List all branches in a repository
  * - `get`: Get detailed branch information
  * - `create`: Create a new branch
  * - `delete`: Delete a branch
+ * - `get_model`: Get branching model configuration
+ * - `get_permissions`: Get branch protection rules
+ * - `get_reviewers`: Get automatic reviewer assignments
  */
 export { ManageBranchesTool } from './consolidated/branch-tools.js';
-
-/**
- * Consolidated pull request comment management tool (v2.1).
- *
- * Combines add_comment and get_comments into a single manage_pr_comments
- * tool with action-based routing. Provides PR comment discussion management.
- *
- * **Replaces v2.0 tools:**
- * - add_comment
- * - get_comments
- *
- * **Actions:**
- * - `list`: Get all comments for a pull request
- * - `add`: Add a comment to a pull request
- */
-export { ManagePRCommentsTool } from './consolidated/pr-comment-tools.js';
 
 /**
  * Consolidated pull request management tool (v2.1).
  *
  * Combines list_pull_requests, get_pull_request, create_pull_request, approve_pull_request,
- * unapprove_pull_request, merge_pull_request, and decline_pull_request into a single
- * manage_pull_requests tool with action-based routing. Provides comprehensive PR workflows.
+ * unapprove_pull_request, merge_pull_request, decline_pull_request, add_comment, and get_comments
+ * into a single manage_pull_requests tool with action-based routing. Provides comprehensive PR
+ * workflows and comment management.
  *
  * **Replaces v2.0 tools:**
  * - list_pull_requests
@@ -555,6 +527,8 @@ export { ManagePRCommentsTool } from './consolidated/pr-comment-tools.js';
  * - unapprove_pull_request
  * - merge_pull_request
  * - decline_pull_request
+ * - add_comment (PR comments)
+ * - get_comments (PR comments)
  *
  * **Actions:**
  * - `list`: List pull requests with optional state filtering
@@ -564,6 +538,8 @@ export { ManagePRCommentsTool } from './consolidated/pr-comment-tools.js';
  * - `unapprove`: Remove approval from a pull request
  * - `merge`: Merge an approved pull request
  * - `decline`: Decline a pull request
+ * - `list_comments`: Get all comments for a pull request
+ * - `add_comment`: Add a comment to a pull request
  */
 export { ManagePullRequestsTool } from './consolidated/pull-request-tools.js';
 
@@ -571,8 +547,10 @@ export { ManagePullRequestsTool } from './consolidated/pull-request-tools.js';
  * Consolidated issue management tool (v2.1).
  *
  * Combines list_issues, get_issue, create_issue, update_issue, delete_issue, search_issues,
- * get_issue_changes, and get_issue_watchers into a single manage_issues tool with action-based
- * routing. Provides comprehensive issue tracking capabilities.
+ * get_issue_changes, get_issue_watchers, list_comments, get_comment, add_comment, update_comment,
+ * delete_comment, list_components, get_component, list_milestones, get_milestone, list_versions,
+ * and get_version into a single manage_issues tool with action-based routing. Provides comprehensive
+ * issue tracking, comment management, and metadata access.
  *
  * **Replaces v2.0 tools:**
  * - list_issues
@@ -583,6 +561,17 @@ export { ManagePullRequestsTool } from './consolidated/pull-request-tools.js';
  * - search_issues
  * - get_issue_changes
  * - get_issue_watchers
+ * - list_comments (issue comments)
+ * - get_comment (issue comments)
+ * - add_comment (issue comments)
+ * - update_comment (issue comments)
+ * - delete_comment (issue comments)
+ * - list_components (metadata)
+ * - get_component (metadata)
+ * - list_milestones (metadata)
+ * - get_milestone (metadata)
+ * - list_versions (metadata)
+ * - get_version (metadata)
  *
  * **Actions:**
  * - `list`: List issues with optional filtering
@@ -593,48 +582,11 @@ export { ManagePullRequestsTool } from './consolidated/pull-request-tools.js';
  * - `search`: Search issues by text query
  * - `get_changes`: Get issue change history
  * - `get_watchers`: Get users watching an issue
- */
-export { ManageIssuesTool } from './consolidated/issue-tools.js';
-
-/**
- * Consolidated issue comment management tool (v2.1).
- *
- * Combines list_comments, get_comment, add_comment, update_comment, and delete_comment
- * into a single manage_issue_comments tool with action-based routing. Provides issue
- * comment discussion management.
- *
- * **Replaces v2.0 tools:**
- * - list_comments
- * - get_comment
- * - add_comment
- * - update_comment
- * - delete_comment
- *
- * **Actions:**
- * - `list`: List comments on an issue
- * - `get`: Get a specific comment
- * - `add`: Add a comment to an issue
- * - `update`: Update an existing comment
- * - `delete`: Delete a comment
- */
-export { ManageIssueCommentsTool } from './consolidated/issue-comment-tools.js';
-
-/**
- * Consolidated issue metadata tool (v2.1).
- *
- * Combines list_components, get_component, list_milestones, get_milestone, list_versions,
- * and get_version into a single get_issue_metadata tool with action-based routing. Provides
- * read-only access to issue metadata.
- *
- * **Replaces v2.0 tools (all read-only):**
- * - list_components
- * - get_component
- * - list_milestones
- * - get_milestone
- * - list_versions
- * - get_version
- *
- * **Actions (all read-only):**
+ * - `list_comments`: List comments on an issue
+ * - `get_comment`: Get a specific comment
+ * - `add_comment`: Add a comment to an issue
+ * - `update_comment`: Update an existing comment
+ * - `delete_comment`: Delete a comment
  * - `list_components`: List all issue components
  * - `get_component`: Get component details
  * - `list_milestones`: List all milestones
@@ -642,4 +594,47 @@ export { ManageIssueCommentsTool } from './consolidated/issue-comment-tools.js';
  * - `list_versions`: List all versions
  * - `get_version`: Get version details
  */
-export { GetIssueMetadataTool } from './consolidated/issue-metadata-tools.js';
+export { ManageIssuesTool } from './consolidated/issue-tools.js';
+
+// =============================================================================
+// ALIAS EXPORTS: V2.1 SHORT NAMES
+// =============================================================================
+
+/**
+ * Workspace management tool (v2.1 short name).
+ * Alias for: ManageWorkspacesTool
+ */
+export { ManageWorkspacesTool as WorkspaceTool } from './consolidated/workspace-tools.js';
+
+/**
+ * Repository management tool (v2.1 short name).
+ * Alias for: ManageRepositoriesTool
+ */
+export { ManageRepositoriesTool as RepoTool } from './consolidated/repository-tools.js';
+
+/**
+ * Branch management tool (v2.1 short name).
+ * Includes branch operations and branch configuration.
+ * Alias for: ManageBranchesTool
+ */
+export { ManageBranchesTool as BranchTool } from './consolidated/branch-tools.js';
+
+/**
+ * Commit management tool (v2.1 short name).
+ * Alias for: QueryCommitsTool
+ */
+export { QueryCommitsTool as CommitTool } from './consolidated/commit-tools.js';
+
+/**
+ * Pull request management tool (v2.1 short name).
+ * Includes PR operations and PR comments.
+ * Alias for: ManagePullRequestsTool
+ */
+export { ManagePullRequestsTool as PrTool } from './consolidated/pull-request-tools.js';
+
+/**
+ * Issue management tool (v2.1 short name).
+ * Includes issues, issue comments, and issue metadata.
+ * Alias for: ManageIssuesTool
+ */
+export { ManageIssuesTool as IssueTool } from './consolidated/issue-tools.js';
