@@ -11,6 +11,8 @@ logs/
 jest.config.js
 tsconfig.json
 
+.mcp.json
+
 # Dependencies
 node_modules/
 
