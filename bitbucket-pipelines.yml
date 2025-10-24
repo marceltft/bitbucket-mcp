@@ -1,0 +1,40 @@
+image: node:lts
+
+definitions:
+  steps:
+    - step: &build-test
+        name: Build and Test
+        script:
+          - npm ci
+          - npm run lint
+          - npm run build
+        artifacts:
+          - dist/**
+
+    - step: &publish-npm
+        name: Publish to npm
+        trigger: manual
+        script:
+          - npm ci
+          - npm run build
+          - npm publish --access public
+        after-script:
+          - |
+            echo "Published @gohcltech/bitbucket-mcp to npm"
+            echo "Version: $npm_package_version"
+            echo "Package: https://www.npmjs.com/package/@gohcltech/bitbucket-mcp"
+
+pipelines:
+  tags:
+    'v*':
+      - step: *build-test
+      - step: *publish-npm
+
+  branches:
+    master:
+      - step: *build-test
+    develop:
+      - step: *build-test
+
+options:
+  docker: true
