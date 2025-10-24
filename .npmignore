@@ -1,0 +1,54 @@
+# Development files
+src/
+__tests__/
+.claude/
+logs/
+.eslintignore
+.eslintrc.json
+.gitignore
+.github/
+*.test.ts
+jest.config.js
+tsconfig.json
+
+# Dependencies
+node_modules/
+
+# Build artifacts
+dist/*.test.js
+dist/**/*.test.js
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# CI/CD
+.github/
+.gitignore
+
+# Documentation (optional - keep if you want docs in npm)
+# docs/
+# README.md
+# CHANGELOG.md
+
+# Testing
+test/
+coverage/
+.nyc_output/
+
+# Other
+.npmrc
+npm-debug.log
+yarn.lock
