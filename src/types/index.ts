@@ -19,3 +19,6 @@ export * from './branch/index.js';
 export * from './pull-request/index.js';
 export * from './commit/index.js';
 export * from './issue/index.js';
+
+// v2.1 Consolidated tools types
+export * from './consolidated-tools.js';
