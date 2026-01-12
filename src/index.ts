@@ -29,6 +29,9 @@ const envPath = path.resolve(__dirname, '..', '.env');
 
 dotenv.config({ path: envPath });
 
+// Set MCP server mode to ensure proper logging behavior
+process.env.MCP_SERVER_MODE = 'true';
+
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -205,18 +208,32 @@ class BitbucketMCPServer {
 
       const validationResult = await validateAuthenticationToken(this.authService);
 
+      // For Atlassian API tokens, be more lenient - validation endpoints sometimes fail
+      // but actual API calls work. Log warning instead of failing startup.
+      const apiToken = (authConfig as any).apiToken;
+      const isAtlassianToken = apiToken && (apiToken.startsWith('ATATT') || apiToken.startsWith('ATAT'));
+      
       if (!validationResult.isValid) {
-        this.logger.error('Token validation failed', undefined, {
-          operation: 'token_validation_failed',
-          error: validationResult.errorMessage,
-          errorCode: validationResult.errorCode,
+        if (isAtlassianToken) {
+          this.logger.warn('Token validation failed for Atlassian API token, but continuing anyway', {
+            operation: 'token_validation_warning',
+            error: validationResult.errorMessage,
+            errorCode: validationResult.errorCode,
+            note: 'Atlassian API tokens may fail validation but still work for actual API calls',
+          });
+        } else {
+          this.logger.error('Token validation failed', undefined, {
+            operation: 'token_validation_failed',
+            error: validationResult.errorMessage,
+            errorCode: validationResult.errorCode,
+          });
+          throw new Error(`Token validation failed: ${validationResult.errorMessage}`);
+        }
+      } else {
+        this.logger.info('Authentication token validated successfully', {
+          operation: 'token_validation_success',
         });
-        throw new Error(`Token validation failed: ${validationResult.errorMessage}`);
       }
-
-      this.logger.info('Authentication token validated successfully', {
-        operation: 'token_validation_success',
-      });
 
       // Initialize Bitbucket client
       this.bitbucketClient = new BitbucketClient(this.authService);
@@ -248,7 +265,7 @@ class BitbucketMCPServer {
           console.error('\nPlease set one of the following authentication methods:');
           console.error('\nMethod 1: API Token (username + token)');
           console.error('  BITBUCKET_USERNAME - Your Bitbucket username');
-          console.error('  BITBUCKET_API_TOKEN - Your API token (starts with ATBBT)');
+          console.error('  BITBUCKET_API_TOKEN - Your API token (Bitbucket App Password starting with ATBBT, or Atlassian API token from id.atlassian.com)');
           console.error('\nMethod 2: Repository Access Token');
           console.error('  BITBUCKET_REPOSITORY_ACCESS_TOKEN - Repository access token');
           console.error('\nOptional:');

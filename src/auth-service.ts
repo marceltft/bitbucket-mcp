@@ -207,8 +207,8 @@ export class AuthService {
         if (!this.config.apiToken) {
           errors.push('API token is required for API Token authentication');
         }
-        if (this.config.apiToken && this.config.apiToken.length < 20) {
-          errors.push('API token appears to be too short (minimum 20 characters)');
+        if (this.config.apiToken && !this.isValidApiTokenFormat(this.config.apiToken)) {
+          errors.push('API token format is invalid. Must be a Bitbucket App Password (starts with ATBBT), Atlassian API token (starts with ATATT), or at least 20 characters long');
         }
         break;
 
@@ -226,6 +226,38 @@ export class AuthService {
       isValid: errors.length === 0,
       errors,
     };
+  }
+
+  /**
+   * Validates API token format to accept both Bitbucket App Passwords and Atlassian API tokens.
+   *
+   * Accepts tokens that match any of:
+   * - Bitbucket App Password: starts with 'ATBBT'
+   * - Atlassian API Token: starts with 'ATATT' or other common Atlassian prefixes
+   * - Generic API Token: at least 20 characters long (fallback for other valid formats)
+   *
+   * @private
+   * @param token - The API token to validate
+   * @returns True if the token format is valid, false otherwise
+   */
+  private isValidApiTokenFormat(token: string): boolean {
+    if (!token || token.length < 20) {
+      return false;
+    }
+
+    // Bitbucket App Password format
+    if (token.startsWith('ATBBT')) {
+      return true;
+    }
+
+    // Atlassian API Token format (common prefixes)
+    if (token.startsWith('ATATT') || token.startsWith('ATAT')) {
+      return true;
+    }
+
+    // Fallback: accept any token that's at least 20 characters
+    // This covers other valid Atlassian token formats and future formats
+    return token.length >= 20;
   }
 
   /**

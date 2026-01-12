@@ -62,17 +62,32 @@ class Logger {
     // Build transports array for Pino
     const targets: pino.TransportTargetOptions[] = [];
 
-    // Console transport
+    // Console transport - for MCP servers, use JSON output to avoid interfering with MCP communication
     if (config.logging?.enableConsoleLogging !== false) {
-      targets.push({
-        target: 'pino-pretty',
-        level: config.level,
-        options: {
-          colorize: true,
-          translateTime: 'HH:MM:ss',
-          ignore: 'pid,hostname',
-        },
-      });
+      // Check if we're running as an MCP server (detected by MCP_SERVER_MODE env var or stdio transport)
+      const isMCPServer = process.env.MCP_SERVER_MODE === 'true' || process.argv.includes('--mcp-server');
+      
+      if (isMCPServer) {
+        // For MCP servers, use raw JSON output to stderr to avoid interfering with MCP communication
+        targets.push({
+          target: 'pino/file',
+          level: config.level,
+          options: {
+            destination: 2, // stderr
+          },
+        });
+      } else {
+        // For regular usage, use pretty output
+        targets.push({
+          target: 'pino-pretty',
+          level: config.level,
+          options: {
+            colorize: true,
+            translateTime: 'HH:MM:ss',
+            ignore: 'pid,hostname',
+          },
+        });
+      }
     }
 
     // File transport

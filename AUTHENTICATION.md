@@ -68,8 +68,9 @@ API Tokens (also called App Passwords in Bitbucket) are user-account level token
 - You need the most flexible authentication option
 
 **Format:**
-- API Tokens always start with `ATBBT`
-- Example: `ATBBTabcdef1234567890...`
+- Bitbucket App Passwords: start with `ATBBT` (e.g., `ATBBTabcdef1234567890...`)
+- Atlassian API Tokens: start with `ATATT` or other valid formats (e.g., `ATATT3xFfGF0a1b2c3d4e5f6...`)
+- Both token types work with the same authentication method
 
 **Required Environment Variables:**
 ```bash
@@ -113,7 +114,7 @@ BITBUCKET_WORKSPACE=your_workspace  # Optional
 | **Multi-Repository** | ✅ Yes | ❌ No |
 | **Cross-Workspace** | ✅ Yes | ❌ No |
 | **Security Isolation** | User-level | Repository-level |
-| **Token Format** | ATBBT... prefix | No specific format |
+| **Token Format** | ATBBT... (Bitbucket) or ATATT.../other (Atlassian) | No specific format |
 | **Best For** | General use, development | Production, limited scope |
 
 ### Recommendation
@@ -148,7 +149,7 @@ BITBUCKET_WORKSPACE=your_workspace  # Optional
 4. **Generate and Copy the Token**
    - Click **Create**
    - **IMPORTANT**: Copy the generated token immediately
-   - The token will start with `ATBBT`
+   - The token will start with `ATBBT` (Bitbucket App Password)
    - You won't be able to see it again after leaving the page
 
 #### Step 2: Configure Environment Variables
@@ -165,6 +166,77 @@ BITBUCKET_WORKSPACE=your_workspace  # Optional
    # API Token Authentication
    BITBUCKET_USERNAME=your_bitbucket_username
    BITBUCKET_API_TOKEN=ATBBTabcdef1234567890...
+
+   # Optional: Default workspace
+   BITBUCKET_WORKSPACE=my_workspace
+   ```
+
+3. **Save and Close the File**
+
+#### Step 3: Verify Configuration
+
+```bash
+# Start the MCP server
+npm start
+
+# Look for authentication confirmation in logs
+# You should see: "Authentication method: API Token"
+```
+
+---
+
+### Method 1b: Atlassian API Token (Alternative to Bitbucket App Password)
+
+**What is an Atlassian API Token?**
+
+Atlassian API Tokens are generated from your Atlassian account and work with Bitbucket Cloud when your workspace is managed through Atlassian. These tokens are created at [https://id.atlassian.com/manage-profile/security/api-tokens](https://id.atlassian.com/manage-profile/security/api-tokens).
+
+**When to Use:**
+- Your Bitbucket workspace is managed through Atlassian
+- You cannot generate Bitbucket App Passwords
+- You need to use the same token across multiple Atlassian services
+- Your organization requires Atlassian-managed authentication
+
+**Format:**
+- Atlassian API Tokens typically start with `ATATT` or other Atlassian prefixes
+- Example: `ATATT3xFfGF0a1b2c3d4e5f6...`
+
+**Required Environment Variables:**
+```bash
+BITBUCKET_USERNAME=your_atlassian_username_or_email
+BITBUCKET_API_TOKEN=ATATT3xFfGF0a1b2c3d4e5f6...
+BITBUCKET_WORKSPACE=your_workspace  # Optional
+```
+
+#### Step 1: Generate an Atlassian API Token
+
+1. **Navigate to Atlassian Account Settings**
+   - Go to [https://id.atlassian.com/manage-profile/security/api-tokens](https://id.atlassian.com/manage-profile/security/api-tokens)
+   - Log in with your Atlassian account
+
+2. **Create a New API Token**
+   - Click **Create API token**
+   - Enter a label (e.g., "Bitbucket MCP Server")
+   - Click **Create**
+
+3. **Copy the Token**
+   - **IMPORTANT**: Copy the generated token immediately
+   - The token will start with `ATATT` or similar Atlassian prefix
+   - You won't be able to see it again after leaving the page
+
+#### Step 2: Configure Environment Variables
+
+1. **Edit Your `.env` File**
+   ```bash
+   cd /path/to/bitbucket-mcp
+   nano .env  # Or use your preferred editor
+   ```
+
+2. **Add Your Credentials**
+   ```bash
+   # Atlassian API Token Authentication
+   BITBUCKET_USERNAME=your_atlassian_username_or_email
+   BITBUCKET_API_TOKEN=ATATT3xFfGF0a1b2c3d4e5f6...
 
    # Optional: Default workspace
    BITBUCKET_WORKSPACE=my_workspace
@@ -252,7 +324,7 @@ When you configure API Token authentication, the MCP server:
    ```
 
 2. **Validates Token Format**
-   - Checks that the token starts with `ATBBT`
+   - Checks that the token is a valid Bitbucket App Password (ATBBT prefix), Atlassian API token (ATATT prefix), or at least 20 characters
    - Ensures both username and token are provided
 
 3. **Creates HTTP Basic Auth Header**
@@ -326,8 +398,8 @@ Status: 401 Unauthorized
    - **Solution**: Regenerate the token and update `.env`
 
 2. **Token Format Invalid**
-   - **Check**: API Token must start with `ATBBT`
-   - **Solution**: Verify you're using an App Password, not OAuth token or password
+   - **Check**: API Token must be a Bitbucket App Password (ATBBT prefix), Atlassian API token (ATATT prefix), or at least 20 characters
+   - **Solution**: Verify you're using a valid App Password or Atlassian API token, not OAuth token or password
 
 3. **Expired or Revoked Token**
    - **Check**: Log in to Bitbucket and verify token is still active
@@ -790,7 +862,7 @@ Be aware of these breaking changes:
 # API TOKEN METHOD (Recommended)
 # ============================================
 BITBUCKET_USERNAME=your_username          # Required
-BITBUCKET_API_TOKEN=ATBBTabcdef...        # Required (must start with ATBBT)
+BITBUCKET_API_TOKEN=ATBBTabcdef...        # Required (Bitbucket App Password or Atlassian API token)
 BITBUCKET_WORKSPACE=workspace_name        # Optional
 
 # ============================================

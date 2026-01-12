@@ -194,6 +194,7 @@ export enum AuthMethod {
 /**
  * API Token authentication configuration (v2.0).
  * Uses HTTP Basic Auth with username and API token.
+ * Supports both Bitbucket App Passwords (ATBBT prefix) and Atlassian API tokens (ATATT prefix or other valid formats).
  * API Tokens are user-account level tokens valid across all repositories.
  */
 export const ApiTokenAuthSchema = z.object({

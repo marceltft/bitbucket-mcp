@@ -147,9 +147,26 @@ export abstract class BaseClient {
 
         // Handle 401 Unauthorized - invalid token
         if (error.response?.status === 401) {
+          const errorMessage = (error.response?.data as any)?.error?.message || 
+                              (error.response?.data as any)?.message || 
+                              'Authentication failed';
           this.logger.error('Authentication failed - token is invalid', error, {
             url: originalRequest.url,
+            status: error.response?.status,
+            errorDetails: errorMessage,
           });
+          
+          // Provide more specific error message for Atlassian API tokens
+          const authHeader = error.config?.headers?.Authorization;
+          const authHeaderStr = typeof authHeader === 'string' ? authHeader : '';
+          if (authHeaderStr && authHeaderStr.includes('Basic')) {
+            throw new AuthenticationError(
+              `Authentication failed (401): ${errorMessage}. ` +
+              `For Atlassian API tokens, ensure the token was created with "Bitbucket" selected as the app/product ` +
+              `and has the required scopes (Repositories: Read/Write, Pull Requests: Read/Write). ` +
+              `Token must be created at https://id.atlassian.com/manage-profile/security/api-tokens with Bitbucket enabled.`
+            );
+          }
           throw new AuthenticationError('Authentication failed. Please check your token credentials.');
         }
 
